@@ -1,0 +1,230 @@
+'use strict';
+// ================= multiplayer: host a lobby, friends join with a code, ride and race together =================
+// Peer-to-peer over WebRTC (PeerJS). The host's browser is the hub: everyone sends their state to the host,
+// the host sends everyone's state back. No game server needed; PeerJS's free broker only introduces the browsers.
+(function(){
+const PFX='ridgeline-skibike-v1-';
+const MAXP=8,SEND_HZ=15,INTERP=.12;
+const Q=new URLSearchParams(location.search);
+// for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
+const PEER_OPTS=Q.get('peerhost')?{host:Q.get('peerhost'),port:+(Q.get('peerport')||9000),path:Q.get('peerpath')||'/',secure:Q.get('peersecure')==='1',key:'peerjs',debug:1}:{debug:1};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clean=s=>String(s||'').replace(/[^\p{L}\p{N} _\-.!?']/gu,'').trim().slice(0,16)||'Rider';
+const VEH={bike:'Ski bike',scoot:'Snow scooter',skate:'Snowskate'};
+
+const MP=window.MP={active:false,host:false,code:null,me:null,peer:null,conns:new Map(),hostConn:null,
+  players:{},lobby:{mode:'free',race:'bunny-sl',weather:'auto',started:false,round:0},remotes:new Map(),
+  results:{},chat:[],sendT:0,snapT:0,clockOff:0,raceRound:-1};
+let myName='';try{myName=localStorage.getItem('rl2-name')||''}catch(e){}
+
+// ---------- helpers ----------
+function hostNow(){return performance.now()+MP.clockOff}
+function myBuild(){return{vehicle:BUILD.vehicle,frame:BUILD.frame,fork:BUILD.fork,shock:BUILD.shock,skis:BUILD.skis,bars:BUILD.bars,livery:BUILD.livery,outfit:BUILD.outfit,frameCol:BUILD.frameCol,accentCol:BUILD.accentCol}}
+function withBuild(b,fn){const old=BUILD;BUILD=Object.assign({},old,b||{});try{return fn()}finally{BUILD=old}}
+const rq=new THREE.Quaternion();
+function myState(){
+  if(!(state==='ride'||state==='crash'||state==='lift'||state==='paused'||state==='raceDone'||state==='map'))return null;
+  riderQuat(rq);const c=poseParams(),y=P.p.y-(P.onGround?P.sink*.9:0);
+  return[+P.p.x.toFixed(2),+y.toFixed(2),+P.p.z.toFixed(2),+rq.x.toFixed(3),+rq.y.toFixed(3),+rq.z.toFixed(3),+rq.w.toFixed(3),
+    +c.steer.toFixed(2),+c.whip.toFixed(2),+c.crouch.toFixed(2),+c.lean.toFixed(2),+(c.man||0).toFixed(2),
+    state==='lift'?2:state==='crash'?3:1,Math.round(P.v.length()*3.6),RACE&&RACE.run?1:0]}
+
+// ---------- networking ----------
+function newPeer(id){return new Promise((res,rej)=>{const p=id?new Peer(id,PEER_OPTS):new Peer(PEER_OPTS);let done=false;
+  p.on('open',()=>{done=true;res(p)});p.on('error',e=>{if(!done){done=true;rej(e);try{p.destroy()}catch(_){}}else onPeerError(e)});
+  setTimeout(()=>{if(!done){done=true;rej(new Error('timeout'));try{p.destroy()}catch(_){}}},12000)})}
+function onPeerError(e){console.warn('peer',e);if(e&&e.type==='network')status('Lost the connection to the lobby service. Your game keeps going.')}
+function code5(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=A[Math.floor(Math.random()*A.length)];return s}
+
+async function hostGame(){
+  myName=clean($('mpName').value);try{localStorage.setItem('rl2-name',myName)}catch(e){}
+  status('Creating your lobby...');
+  for(let tries=0;tries<4;tries++){const code=code5();
+    try{MP.peer=await newPeer(PFX+code);MP.code=code;break}catch(e){if(e&&e.type==='unavailable-id')continue;status(netMsg(e));return}}
+  if(!MP.peer){status('Could not create a lobby. Try again.');return}
+  MP.active=true;MP.host=true;MP.me='host';MP.players={host:{name:myName,build:myBuild(),host:true}};MP.results={};
+  MP.lobby={mode:'free',race:'bunny-sl',weather:WX.pick,started:false,round:0};
+  MP.peer.on('connection',conn=>{
+    if(Object.keys(MP.players).length>=MAXP){conn.on('open',()=>{conn.send({t:'full'});setTimeout(()=>conn.close(),300)});return}
+    conn.on('data',m=>hostHandle(conn,m));
+    conn.on('close',()=>dropPlayer(conn.peer));conn.on('error',()=>dropPlayer(conn.peer))});
+  MP.peer.on('disconnected',()=>{try{MP.peer.reconnect()}catch(e){}});
+  status('');renderLobby();
+}
+async function joinGame(){
+  myName=clean($('mpName').value);try{localStorage.setItem('rl2-name',myName)}catch(e){}
+  const code=($('mpCode').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length!==5){status('Lobby codes are 5 letters and numbers.');return}
+  status('Joining '+code+'...');
+  try{MP.peer=await newPeer()}catch(e){status(netMsg(e));return}
+  const conn=MP.peer.connect(PFX+code,{reliable:true});let opened=false;
+  MP.peer.on('error',e=>{if(!opened&&e&&e.type==='peer-unavailable'){status('No lobby with code '+code+'. Check the code with your friend.');leave(true)}});
+  conn.on('open',()=>{opened=true;MP.hostConn=conn;MP.code=code;MP.active=true;MP.host=false;conn.send({t:'hello',name:myName,build:myBuild(),now:performance.now()})});
+  conn.on('data',m=>clientHandle(m));
+  conn.on('close',()=>{if(MP.active){toast('The host closed the lobby');leave(true);status('The host closed the lobby.')}});
+  setTimeout(()=>{if(!opened&&MP.peer&&!MP.active){status('Could not reach that lobby. Check the code, or the host\'s network may block direct connections.');leave(true)}},15000);
+}
+function netMsg(e){const t=e&&e.type;if(t==='browser-incompatible')return'This browser cannot do peer-to-peer connections.';
+  if(t==='network'||t==='server-error'||t==='socket-error'||(e&&e.message==='timeout'))return'Could not reach the lobby service (0.peerjs.com). Check your internet, or the network may block it.';return'Connection problem: '+(t||e)}
+function sendAll(m,except){for(const[id,c]of MP.conns)if(id!==except&&c.open)try{c.send(m)}catch(e){}}
+function toHost(m){if(MP.hostConn&&MP.hostConn.open)try{MP.hostConn.send(m)}catch(e){}}
+function lobbyMsg(){return{t:'lobby',lobby:MP.lobby,players:MP.players,results:MP.results}}
+
+// ---------- host side ----------
+function hostHandle(conn,m){const id=conn.peer;
+  if(m.t==='hello'){MP.conns.set(id,conn);MP.players[id]={name:clean(m.name),build:m.build||{}};
+    conn.send({...lobbyMsg(),t:'welcome',id,hostNow:performance.now(),echo:m.now});sendAll(lobbyMsg(),id);
+    addChat(null,MP.players[id].name+' joined');sendAll({t:'chat',from:null,txt:MP.players[id].name+' joined'});renderLobby();
+    if(MP.lobby.started)conn.send({t:'start',lobby:MP.lobby,at:performance.now()+800,late:true});return}
+  const pl=MP.players[id];if(!pl)return;
+  if(m.t==='st'){pl.st=m.s;pl.stT=performance.now()}
+  else if(m.t==='build'){pl.build=m.build||{};sendAll(lobbyMsg());renderLobby();dropModel(id)}
+  else if(m.t==='chat'){const txt=String(m.txt||'').slice(0,140);addChat(pl.name,txt);sendAll({t:'chat',from:pl.name,txt})}
+  else if(m.t==='fin'){recordResult(id,m);}
+  else if(m.t==='ping'){conn.send({t:'pong',echo:m.now,hostNow:performance.now()})}
+}
+function dropPlayer(id){if(!MP.players[id])return;const n=MP.players[id].name;delete MP.players[id];MP.conns.delete(id);dropModel(id);
+  addChat(null,n+' left');sendAll({t:'chat',from:null,txt:n+' left'});sendAll(lobbyMsg());renderLobby()}
+function recordResult(id,m){if(!MP.lobby.started||MP.lobby.mode!=='race'||m.round!==MP.lobby.round)return;
+  MP.results[id]={t:+m.time,medal:m.medal||'',missed:m.missed|0,name:(MP.players[id]||{}).name};sendAll({t:'results',results:MP.results,round:MP.lobby.round});renderBoard()}
+function startForAll(){const L=MP.lobby;L.started=true;L.round++;MP.results={};const at=performance.now()+(L.mode==='race'?1500:600);
+  sendAll({t:'start',lobby:L,at});sendAll(lobbyMsg());beginRound(L,at)}
+
+// ---------- client side ----------
+function clientHandle(m){
+  if(m.t==='welcome'){MP.me=m.id;MP.clockOff=m.hostNow-performance.now()+(performance.now()-m.echo)/2;applyLobby(m);status('');renderLobby();addChat(null,'You joined lobby '+MP.code)}
+  else if(m.t==='lobby')applyLobby(m);
+  else if(m.t==='snap'){const now=performance.now();for(const id in m.p){if(id===MP.me)continue;const pl=MP.players[id];if(pl){pl.st=m.p[id];pl.stT=now}}
+    if(m.wx&&MP.lobby.weather!=null)WX.depth=m.wx}
+  else if(m.t==='start'){MP.lobby=m.lobby;beginRound(m.lobby,m.at-MP.clockOff)}
+  else if(m.t==='results'){MP.results=m.results;renderBoard()}
+  else if(m.t==='chat'){addChat(m.from,m.txt)}
+  else if(m.t==='full'){status('That lobby is full ('+MAXP+' players).');leave(true)}
+  else if(m.t==='pong'){const rtt=performance.now()-m.echo;MP.clockOff=m.hostNow-performance.now()+rtt/2}
+}
+function applyLobby(m){const old=MP.lobby;MP.lobby=m.lobby;const keep={};for(const id in m.players){keep[id]=Object.assign(MP.players[id]||{},m.players[id]);if(MP.players[id]&&JSON.stringify(MP.players[id].build)!==JSON.stringify(m.players[id].build))dropModel(id)}
+  for(const id in MP.players)if(!keep[id])dropModel(id);MP.players=keep;MP.results=m.results||{};
+  if(m.lobby.weather!==old.weather||!MP.wxSet){MP.wxSet=true;applyWeather(m.lobby.weather)}
+  renderLobby();renderBoard()}
+function applyWeather(w){if(w==='auto'||!w)return;if(WXK[w]){WX.pick=w;setWeather(w)}}
+
+// ---------- rounds: free ride or a race everyone starts together ----------
+function beginRound(L,atLocal){
+  if(!fixedWorld||!fixedWorld.ready){toast('Still loading the mountain...');setTimeout(()=>beginRound(L,atLocal),1000);return}
+  if(MP.host)applyWeather(L.weather);
+  if(mode!=='fixed'||state==='title'||state==='mp'){startMode('fixed')}
+  endRace();MP.raceRound=-1;
+  if(L.mode==='race'){const R=RACES.find(r=>r.id===L.race)||RACES[0];startRace(R);MP.raceRound=L.round;
+    RACE.count=Math.max(1,(atLocal-performance.now())/1000+3);if(ghostModel)ghostModel.root.visible=false;RACE.best=null;
+    // stagger riders side by side on the start line so nobody spawns inside someone else
+    const ids=Object.keys(MP.players).sort(),i=Math.max(0,ids.indexOf(MP.me)),G=RACE.G,off=(i-(ids.length-1)/2)*2.4;
+    const sx=G.start.x-G.start.dx*3-G.start.dz*off,sz=G.start.z-G.start.dz*3+G.start.dx*off;placeAt(sx,sz,Math.atan2(G.start.dx,G.start.dz),0);RACE.G.start={...G.start,x:G.start.x-G.start.dz*off,z:G.start.z+G.start.dx*off};
+    toast('Race: '+R.name+' · everyone starts together')}
+  else{const s=world.spawn,ids=Object.keys(MP.players).sort(),i=Math.max(0,ids.indexOf(MP.me));placeAt(s.x+(i%4)*3-4.5,s.z+Math.floor(i/4)*3,s.yaw,2);toast('Free ride with '+(ids.length-1)+' friend'+(ids.length===2?'':'s'))}
+  state='ride';show(null);renderBoard()}
+MP.raceFinished=(raceId,t,medal,missed)=>{if(!MP.active||MP.raceRound<0||MP.lobby.mode!=='race')return;
+  const m={t:'fin',race:raceId,time:t,medal,missed,round:MP.raceRound};if(MP.host)recordResult('host',m);else toHost(m);MP.raceRound=-1;
+  const e=$('rdTimes');if(e)e.textContent+=' · Lobby standings are on the right'};
+
+// ---------- remote riders ----------
+function dropModel(id){const r=MP.remotes.get(id);if(!r)return;scene.remove(r.model.root);r.tag.remove();MP.remotes.delete(id)}
+function ensureModel(id,pl){let r=MP.remotes.get(id);if(r)return r;
+  const model=withBuild(pl.build,()=>makeBike());model.root.traverse(o=>{if(o.isMesh)o.castShadow=true});scene.add(model.root);
+  const tag=document.createElement('div');tag.className='mptag';$('mpTags').append(tag);
+  r={model,tag,buf:[],shown:false};MP.remotes.set(id,r);return r}
+const qa=new THREE.Quaternion(),qb=new THREE.Quaternion(),pv=V3();
+function updRemotes(){const now=performance.now(),rt=now-INTERP*1000;
+  for(const id in MP.players){if(id===MP.me)continue;const pl=MP.players[id];if(!pl.st)continue;const r=ensureModel(id,pl);
+    const b=r.buf;if(!b.length||b[b.length-1].t!==pl.stT){b.push({t:pl.stT,s:pl.st});if(b.length>8)b.shift()}
+    let A=b[0],B=b[b.length-1];for(let i=0;i<b.length-1;i++)if(b[i].t<=rt&&b[i+1].t>=rt){A=b[i];B=b[i+1];break}
+    const u=B.t>A.t?clamp((rt-A.t)/(B.t-A.t),0,1.2):1,a=A.s,s=B.s;
+    const big=Math.hypot(s[0]-a[0],s[2]-a[2])>40; // teleports (lifts, warps) snap
+    pv.set(lerp(a[0],s[0],big?1:u),lerp(a[1],s[1],big?1:u),lerp(a[2],s[2],big?1:u));
+    qa.set(a[3],a[4],a[5],a[6]);qb.set(s[3],s[4],s[5],s[6]);qa.slerp(qb,big?1:Math.min(1,u));
+    const M=r.model;M.root.position.copy(pv);M.root.quaternion.copy(qa);M.root.visible=s[12]!==2||true;
+    poseBike(M,{cf:M.restF,cr:M.restR,frameY:0,framePitch:0,steer:s[7],whip:s[8],crouch:s[9],lean:s[10],absorb:0,skiF:0,skiR:0});M.tiltG.rotation.x=s[11]||0;
+    if(s[12]===2)M.root.position.y+=1.2; // sitting up on the chair
+    // name tag
+    const d=camera.position.distanceTo(pv);tmp.copy(pv);tmp.y+=2.5;tmp.project(camera);
+    const vis=tmp.z<1&&d<900&&now-pl.stT<5000&&(state==='ride'||state==='crash'||state==='lift'||state==='raceDone');
+    if(vis){r.tag.style.display='block';r.tag.style.transform=`translate(${(tmp.x*.5+.5)*innerWidth}px,${(-tmp.y*.5+.5)*innerHeight}px) translate(-50%,-100%)`;
+      r.tag.textContent=pl.name+(d>60?' · '+Math.round(d)+' m':'')+(s[12]===3?' 💥':s[14]?' ⏱':'');r.tag.style.opacity=d>400?.65:1}
+    else r.tag.style.display='none';
+    M.root.visible=now-pl.stT<5000}
+  for(const[id]of MP.remotes)if(!MP.players[id])dropModel(id)}
+
+// ---------- tick ----------
+MP.tick=dt=>{if(!MP.active)return;
+  MP.sendT+=dt;if(MP.sendT>=1/SEND_HZ){MP.sendT=0;const s=myState();
+    if(MP.host){if(s){MP.players.host.st=s;MP.players.host.stT=performance.now()}
+      const p={};for(const id in MP.players)if(MP.players[id].st)p[id]=MP.players[id].st;sendAll({t:'snap',p,wx:+WX.depth.toFixed(3)})}
+    else if(s)toHost({t:'st',s})}
+  MP.pingT=(MP.pingT||0)+dt;if(!MP.host&&MP.pingT>4){MP.pingT=0;toHost({t:'ping',now:performance.now()})}
+  // the host drops riders that went silent
+  if(MP.host){const now=performance.now();for(const[id,c]of MP.conns)if(!c.open)dropPlayer(id)}
+  updRemotes();
+  $('mpHud').hidden=!(state==='ride'||state==='crash'||state==='lift');
+  $('mpHudTxt').textContent=`Lobby ${MP.code} · ${Object.keys(MP.players).length} riding`};
+MP.drawMini=(x,k,sx,sz,S)=>{if(!MP.active)return;x.font='700 13px Barlow, sans-serif';x.textAlign='center';
+  for(const id in MP.players){if(id===MP.me)continue;const s=MP.players[id].st;if(!s)continue;const a=((s[0]-FX.x0)/MAPS*2-sx)*k,b=((s[2]-FX.z0)/MAPS*2-sz)*k;
+    const ca=clamp(a,8,S-8),cb=clamp(b,8,S-8);x.fillStyle='#1fa0ff';x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.arc(ca,cb,7,0,TAU);x.fill();x.stroke();
+    x.fillStyle='#fff';x.fillText((MP.players[id].name||'?')[0].toUpperCase(),ca,cb+4.5)}};
+MP.onBuildChanged=()=>{if(!MP.active)return;const b=myBuild();if(MP.host){MP.players.host.build=b;sendAll(lobbyMsg())}else toHost({t:'build',build:b});renderLobby()};
+
+// ---------- lobby UI ----------
+function status(t){$('mpStatus').textContent=t;$('mpStatus').hidden=!t}
+function addChat(from,txt){MP.chat.push({from,txt});if(MP.chat.length>60)MP.chat.shift();const L=$('mpChat');if(!L)return;
+  const d=document.createElement('div');if(from){const b=document.createElement('b');b.textContent=from+': ';d.append(b)}else d.className='sys';d.append(document.createTextNode(txt));L.append(d);L.scrollTop=1e9;
+  if(from&&state!=='mp')toast(from+': '+txt)}
+function renderLobby(){
+  const inL=MP.active;$('mpJoin').hidden=inL;$('mpLobby').hidden=!inL;if(!inL)return;
+  $('mpCodeBig').textContent=MP.code;
+  const ul=$('mpPlayers');ul.innerHTML='';
+  for(const id in MP.players){const p=MP.players[id],li=document.createElement('li');
+    const n=document.createElement('b');n.textContent=p.name+(id===MP.me?' (you)':'');li.append(n);
+    const v=document.createElement('span');v.textContent=(p.host?'Host · ':'')+(VEH[p.build&&p.build.vehicle]||'Ski bike');li.append(v);
+    if(id!==MP.me&&MP.lobby.started&&p.st){const g=document.createElement('button');g.className='chip';g.textContent='Go to';g.onclick=()=>{const s=p.st;placeAt(s[0]+2,s[2]-3,0,0);state='ride';show(null)};li.append(g)}
+    ul.append(li)}
+  const L=MP.lobby,host=MP.host;
+  $('mpMode').value=L.mode;$('mpRace').value=L.race;$('mpWx').value=L.weather;$('mpRaceRow').hidden=L.mode!=='race';
+  for(const id of['mpMode','mpRace','mpWx'])$(id).disabled=!host;
+  $('mpStart').hidden=!host;$('mpStart').textContent=L.started?(L.mode==='race'?'Start a new race for everyone':'Restart free ride for everyone'):'Start game';
+  $('mpWait').hidden=host;$('mpWait').textContent=L.started?'Game in progress':'Waiting for the host to start...';
+  $('mpBack').hidden=!L.started;
+}
+function renderBoard(){const el=$('mpBoard');if(!MP.active||MP.lobby.mode!=='race'||!MP.lobby.started){el.hidden=true;return}
+  const R=RACES.find(r=>r.id===MP.lobby.race);el.hidden=false;const rows=Object.keys(MP.players).map(id=>({id,name:MP.players[id].name,r:MP.results[id]}));
+  rows.sort((a,b)=>(a.r?a.r.t:1e9)-(b.r?b.r.t:1e9));
+  el.innerHTML='';const h=document.createElement('h4');h.textContent=(R?R.name:'Race')+' · lobby';el.append(h);
+  rows.forEach((w,i)=>{const d=document.createElement('div');const n=document.createElement('span');n.textContent=(w.r?(i+1)+'. ':'– ')+w.name+(w.id===MP.me?' (you)':'');
+    const t=document.createElement('b');t.textContent=w.r?fmtT(w.r.t)+(w.r.medal?' '+({Gold:'🥇',Silver:'🥈',Bronze:'🥉'}[w.r.medal]||''):''):'racing';d.append(n,t);el.append(d)})}
+function leave(silent){
+  try{if(MP.hostConn)MP.hostConn.close()}catch(e){}for(const[,c]of MP.conns)try{c.close()}catch(e){}
+  try{if(MP.peer)MP.peer.destroy()}catch(e){}
+  for(const[id]of MP.remotes)dropModel(id);
+  Object.assign(MP,{active:false,host:false,code:null,me:null,peer:null,hostConn:null,players:{},results:{},raceRound:-1,wxSet:false});MP.conns=new Map();
+  $('mpBoard').hidden=true;$('mpHud').hidden=true;$('mpChat').innerHTML='';MP.chat=[];renderLobby()}
+MP.open=()=>{state='mp';show('mp');$('mpName').value=myName;renderLobby();if(!MP.active)status('')};
+
+function init(){
+  const rs=$('mpRace');RACES.forEach(R=>{const o=document.createElement('option');o.value=R.id;o.textContent=R.name;rs.append(o)});
+  const ws=$('mpWx');[['auto','Today\'s weather'],...Object.keys(WXK).map(k=>[k,WXK[k].name])].forEach(([v,n])=>{const o=document.createElement('option');o.value=v;o.textContent=n;ws.append(o)});
+  $('goMulti').onclick=()=>MP.open();$('pLobby').onclick=()=>MP.open();
+  $('mpHost').onclick=()=>hostGame();$('mpJoinBtn').onclick=()=>joinGame();
+  $('mpCode').addEventListener('keydown',e=>{if(e.key==='Enter')joinGame();e.stopPropagation()});
+  $('mpName').addEventListener('keydown',e=>e.stopPropagation());
+  $('mpMode').onchange=e=>{MP.lobby.mode=e.target.value;sendAll(lobbyMsg());renderLobby()};
+  $('mpRace').onchange=e=>{MP.lobby.race=e.target.value;sendAll(lobbyMsg())};
+  $('mpWx').onchange=e=>{MP.lobby.weather=e.target.value;applyWeather(e.target.value);sendAll(lobbyMsg())};
+  $('mpStart').onclick=()=>startForAll();
+  $('mpLeave').onclick=()=>{leave();status('You left the lobby.')};
+  $('mpBack').onclick=()=>{state='ride';show(null)};
+  $('mpClose').onclick=()=>{if(MP.active&&MP.lobby.started&&mode==='fixed'){state='ride';show(null)}else{state='title';show('title')}};
+  $('mpCopy').onclick=()=>{const t=MP.code;try{navigator.clipboard.writeText(t);toast('Code copied: '+t)}catch(e){toast('Lobby code: '+t)}};
+  const ci=$('mpChatIn');ci.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'&&ci.value.trim()){const txt=ci.value.trim().slice(0,140);ci.value='';
+    if(MP.host){addChat(myName,txt);sendAll({t:'chat',from:myName,txt})}else toHost({t:'chat',txt})}});
+  addEventListener('beforeunload',()=>{if(MP.active)leave(true)});
+  if(typeof Peer==='undefined'){$('goMulti').disabled=true;$('goMulti').title='Multiplayer library failed to load'}
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
