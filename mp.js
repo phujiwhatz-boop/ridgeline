@@ -7,7 +7,12 @@ const PFX='ridgeline-skibike-v1-';
 const MAXP=8,SEND_HZ=15,INTERP=.12;
 const Q=new URLSearchParams(location.search);
 // for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
-const PEER_OPTS=Q.get('peerhost')?{host:Q.get('peerhost'),port:+(Q.get('peerport')||9000),path:Q.get('peerpath')||'/',secure:Q.get('peersecure')==='1',key:'peerjs',debug:1}:{debug:1};
+// STUN finds each player's public address; TURN relays the game when a router or school network blocks direct connections
+const ICE={iceServers:[
+  {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'},
+  {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'},
+  {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp','turns:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}],sdpSemantics:'unified-plan'};
+const PEER_OPTS=Q.get('peerhost')?{host:Q.get('peerhost'),port:+(Q.get('peerport')||9000),path:Q.get('peerpath')||'/',secure:Q.get('peersecure')==='1',key:'peerjs',debug:1,config:ICE}:{debug:1,config:ICE};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clean=s=>String(s||'').replace(/[^\p{L}\p{N} _\-.!?']/gu,'').trim().slice(0,16)||'Rider';
@@ -46,6 +51,7 @@ async function hostGame(){
   MP.active=true;MP.host=true;MP.me='host';MP.players={host:{name:myName,build:myBuild(),host:true}};MP.results={};
   MP.lobby={mode:'free',race:'bunny-sl',weather:WX.pick,started:false,round:0};
   MP.peer.on('connection',conn=>{
+    setTimeout(()=>{if(!conn.open&&MP.active)addChat(null,'Someone tried to join but the connection was blocked (often school wifi). Try a phone hotspot or home wifi.')},30000);
     if(Object.keys(MP.players).length>=MAXP){conn.on('open',()=>{conn.send({t:'full'});setTimeout(()=>conn.close(),300)});return}
     conn.on('data',m=>hostHandle(conn,m));
     conn.on('close',()=>dropPlayer(conn.peer));conn.on('error',()=>dropPlayer(conn.peer))});
@@ -55,14 +61,22 @@ async function hostGame(){
 async function joinGame(){
   myName=clean($('mpName').value);try{localStorage.setItem('rl2-name',myName)}catch(e){}
   const code=($('mpCode').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length!==5){status('Lobby codes are 5 letters and numbers.');return}
-  status('Joining '+code+'...');
+  if(MP.peer)leave(true);
+  status('Step 1 of 3: contacting the lobby service...');
   try{MP.peer=await newPeer()}catch(e){status(netMsg(e));return}
-  const conn=MP.peer.connect(PFX+code,{reliable:true});let opened=false;
-  MP.peer.on('error',e=>{if(!opened&&e&&e.type==='peer-unavailable'){status('No lobby with code '+code+'. Check the code with your friend.');leave(true)}});
-  conn.on('open',()=>{opened=true;MP.hostConn=conn;MP.code=code;MP.active=true;MP.host=false;conn.send({t:'hello',name:myName,build:myBuild(),now:performance.now()})});
+  status('Step 2 of 3: looking for lobby '+code+'...');
+  let opened=false,failed=false,ice='';
+  const fail=t=>{if(opened||failed)return;failed=true;status(t);leave(true)};
+  MP.peer.on('error',e=>{if(!opened&&e&&e.type==='peer-unavailable')fail('No lobby with code '+code+'. Check the code, and make sure the host is still on the lobby screen or in the game with the tab open.')});
+  const conn=MP.peer.connect(PFX+code,{reliable:true});
+  conn.on('iceStateChanged',s=>{ice=s;if(opened)return;
+    if(s==='checking')status('Step 3 of 3: found the lobby, connecting to the host...');
+    if(s==='failed')fail('Found the lobby but could not connect to the host. One of your networks (often school wifi) blocks player-to-player connections. Try a phone hotspot or home wifi on one side.')});
+  conn.on('open',()=>{opened=true;status('');MP.hostConn=conn;MP.code=code;MP.active=true;MP.host=false;conn.send({t:'hello',name:myName,build:myBuild(),now:performance.now()})});
   conn.on('data',m=>clientHandle(m));
   conn.on('close',()=>{if(MP.active){toast('The host closed the lobby');leave(true);status('The host closed the lobby.')}});
-  setTimeout(()=>{if(!opened&&MP.peer&&!MP.active){status('Could not reach that lobby. Check the code, or the host\'s network may block direct connections.');leave(true)}},15000);
+  conn.on('error',e=>{if(!opened)fail('Connection error: '+(e&&e.type||e))});
+  setTimeout(()=>{if(!opened)fail(ice?'Found the lobby but the connection timed out (stuck at "'+ice+'"). One of your networks probably blocks player-to-player connections. Try a phone hotspot or home wifi.':'Could not reach lobby '+code+'. Check the code, and that the host still has the game open.')},30000);
 }
 function netMsg(e){const t=e&&e.type;if(t==='browser-incompatible')return'This browser cannot do peer-to-peer connections.';
   if(t==='network'||t==='server-error'||t==='socket-error'||(e&&e.message==='timeout'))return'Could not reach the lobby service (0.peerjs.com). Check your internet, or the network may block it.';return'Connection problem: '+(t||e)}
