@@ -97,11 +97,13 @@ function poseSki(B,c){
     const hip=_v[10].copy(hips).add(V3(s*.1,0,0)),foot=_v[11].copy(f).add(V3(0,.08,.02));
     const knee=ik(hip,foot,.46,.46,V3(0,.1,-1),_v[12]);setSeg(th,hip,knee,.075);setSeg(shn,knee,foot,.06);kn.position.copy(knee);
     bt.position.copy(f).add(V3(0,.06,0));bt.rotation.set(0,0,0);
-    const shp=_v[13].copy(sh).add(V3(s*.19,-.03,0)),hand=_v[14].copy(shp).add(V3(s*.14,-.36+cr*.12,-.3));
+    // poles: double-pole plant when pushing with W, tucked under the arms in a fast tuck, otherwise held ready
+    const pp=c.push||0,sw=Math.sin(pp*Math.PI),tuck=!pp&&cr>.45;
+    const shp=_v[13].copy(sh).add(V3(s*.19,-.03,0)),hand=_v[14].copy(shp).add(pp?V3(s*.16,-.22-.22*sw,-.55+.72*pp):tuck?V3(s*.12,-.3,-.38):V3(s*.14,-.36+cr*.12,-.3));
     const elb=ik(shp,hand,.3,.3,V3(s,-.3,.2),_v[15]);hd.position.copy(hand);
     if(B.fp){ua.visible=el.visible=false;const st=_v[13].copy(elb).sub(hand).normalize().multiplyScalar(.2).add(hand);setSeg(fa,st,hand,.045)}
     else{setSeg(ua,shp,elb,.055);setSeg(fa,elb,hand,.045);el.position.copy(elb)}
-    if(B.poles){const [p,bk]=B.poles[pi],tip=_v[16].copy(hand).add(V3(s*.08,-1.08,.42));setSeg(p,hand,tip,.012);bk.position.copy(tip).lerp(hand,.08)}
+    if(B.poles){const [p,bk]=B.poles[pi],tip=_v[16].copy(hand).add(pp?V3(s*.1,-1.0-.12*sw,.25+.5*pp):tuck?V3(s*.05,-.22,1.05):V3(s*.08,-1.08,.42));setSeg(p,hand,tip,.012);bk.position.copy(tip).lerp(hand,.08)}
   }
 }
 // ---------- snowskate pose: sideways stance, knees bent toward the toe edge, arms out ----------

@@ -6,10 +6,11 @@ const P={p:V3(),v:V3(),sink:0,pow:0,powDist:0,face:0,yaw:0,lean:0,onGround:true,
   hockeySide:0,lastSide:1,hockeyDir:0,recover:0,pushT:0,stillT:0,hockeyStart:0,dip:0,crashT:0,score:0,combo:0,lastLand:-9,topSpd:0,bestAir:0,lastAir:0,driftT:0,takeoffAt:null,
   parkSet:new Set(),lifts:new Set(),dist0:0,safe:[],safeT:0,man:false,manBal:0,manN:0,manT:0,manA:0,carveE:0,carveSide:0,carveChain:0,lastBoost:-9,boostFx:0,trail:false,edgeVis:0};
 const fw=V3(),rt=V3(),nrm=V3(),tmp=V3(),tmp2=V3(),smN=V3(0,1,0);
+const REW={buf:[],t:0,on:false,warn:0};
 
 // ---------- input ----------
 const keys={};
-const KMAP={KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyW:'tuck',ArrowUp:'tuck',KeyS:'brake',ArrowDown:'brake',ShiftLeft:'drift',ShiftRight:'drift',Space:'jump',KeyQ:'whipL',KeyE:'whipR',KeyF:'manual'};
+const KMAP={KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyW:'tuck',ArrowUp:'tuck',KeyS:'brake',ArrowDown:'brake',ShiftLeft:'drift',ShiftRight:'drift',Space:'jump',KeyQ:'whipL',KeyE:'whipR',KeyF:'manual',KeyZ:'rewind'};
 addEventListener('keydown',e=>{
   const k=KMAP[e.code];if(k){keys[k]=true;e.preventDefault()}
   if(e.repeat)return;
@@ -141,7 +142,7 @@ function updNPCs(dt){
 function normalAt(x,z,o){const e=1,H=world.H,h=H(x,z),fx=(H(x+e,z)-h)/e,bx=(h-H(x-e,z))/e,fz=(H(x,z+e)-h)/e,bz=(h-H(x,z-e))/e;
   const gx=Math.abs(fx-bx)>.4?(Math.abs(fx)<Math.abs(bx)?fx:bx):(fx+bx)*.5,gz=Math.abs(fz-bz)>.4?(Math.abs(fz)<Math.abs(bz)?fz:bz):(fz+bz)*.5;return o.set(-gx,1,-gz).normalize()}
 function setFw(n){fw.set(Math.sin(P.yaw),0,Math.cos(P.yaw));fw.addScaledVector(n,-fw.dot(n)).normalize();rt.crossVectors(fw,n).normalize()}
-function placeAt(x,z,yaw,spd=0){if(world.lifts)for(const L of world.lifts)if(L.own)L.own.visible=false;P.p.set(x,world.H(x,z),z);P.yaw=yaw;P.v.set(Math.sin(yaw),0,Math.cos(yaw)).multiplyScalar(spd);
+function placeAt(x,z,yaw,spd=0){REW.buf.length=0;if(world.lifts)for(const L of world.lifts)if(L.own)L.own.visible=false;P.p.set(x,world.H(x,z),z);P.yaw=yaw;P.v.set(Math.sin(yaw),0,Math.cos(yaw)).multiplyScalar(spd);
   Object.assign(P,{lean:0,onGround:true,flip:0,flipV:0,spin:0,spinV:0,whip:0,maxWhip:0,airT:0,charge:0,slip:0,mode:'carve',hockeySide:0,dip:0,driftT:0,man:false,manA:0,manBal:0,carveE:0,carveSide:0,trail:false});
   smN.set(0,1,0);tracks.cut();P.safe=[];Object.assign(SU,{yf:0,vf:0,yr:0,vr:0,sf:world.relief(x,z),sr:world.relief(x,z),hy:0,hv:0,cf:0,cr:0,ym:0,pitch:0,absorb:0,clunk:0});if(world.update)world.update(x,z,30);
   chaseDir.set(Math.sin(yaw),0,Math.cos(yaw));chasePos.copy(P.p).addScaledVector(chaseDir,-6);chasePos.y=Math.max(P.p.y+2.6,world.H(chasePos.x,chasePos.z)+1.3)}
@@ -248,7 +249,7 @@ function groundStep(dt){
   const kd=((keys.tuck&&md==='carve'&&!pushing&&!P.man?.0028:.0045)+(1-groom)*.0015/STATS.float+PD*.004/FL)/STATS.drag;
   if(PD>.18&&spd>6){P.powDist+=spd*dt;if(P.powDist>500)challenge('powder');if(P.powDist>2000)challenge('powder2');if(PD>.45)challenge('deep')}
   const ns=Math.max(0,spd-(mu*G*nrm.y+kd*spd*spd)*dt);if(spd>1e-4)P.v.multiplyScalar(ns/spd);
-  P.pushT-=dt;if(pushing&&P.pushT<=0){const imp=Math.min(2.2,.7+Math.max(0,7-P.v.length())*.3)*(STATS.push||1);P.v.addScaledVector(fw,imp);P.pushT=.42;P.dip+=.07;thud(2)}
+  P.pushPh=pushing||P.pushT>0?clamp(1-P.pushT/.42,0,1):0;P.pushT-=dt;if(pushing&&P.pushT<=0){const imp=Math.min(2.2,.7+Math.max(0,7-P.v.length())*.3)*(STATS.push||1);P.v.addScaledVector(fw,imp);P.pushT=.42;P.dip+=.07;thud(2)}
   if(P.v.length()<1.2)P.stillT+=dt;else P.stillT=0;
   // manual balance (W forward, S back). It's unstable: it keeps tipping the way it's leaning.
   if(P.man){P.manT+=dt;P.manN+=((Math.random()-.5)*9-P.manN)*Math.min(1,dt*2.5);
@@ -460,7 +461,7 @@ function fovTo(f,dt){fov+=(f-fov)*Math.min(1,dt*3);camera.fov=fov;camera.updateP
 const rm=new THREE.Matrix4(),rF=V3(),rU=V3(),rR=V3();
 function posePlayer(R,dt){
   poseBike(R,{cf:SU.cf,cr:SU.cr,frameY:SU.ym,framePitch:SU.pitch,steer:steerA,whip:P.onGround?0:P.whip*.95,skiF:SU.skiF-SU.pitch,skiR:SU.skiR-SU.pitch,
-    crouch:clamp((keys.tuck&&P.onGround&&P.v.length()>7?.55:0)+P.charge*1.3+(P.man?.15:0)+P.edgeVis*.25,0,1),lean:P.onGround?P.lean:0,absorb:SU.absorb});
+    crouch:clamp((keys.tuck&&P.onGround&&P.v.length()>7?.55:0)+P.charge*1.3+(P.man?.15:0)+P.edgeVis*.25,0,1),lean:P.onGround?P.lean:0,absorb:SU.absorb,push:P.pushPh||0});
   R.tiltG.rotation.x=P.manA;
 }
 // rider orientation (shared with multiplayer so friends see exactly how you're rotated)
@@ -473,7 +474,7 @@ function riderQuat(q){
   const ca=Math.cos(a),sa=Math.sin(a);tmp.copy(rU).multiplyScalar(ca).addScaledVector(rR,sa);rR.multiplyScalar(ca).addScaledVector(rU,-sa);rU.copy(tmp);
   rm.makeBasis(rR,rU,tmp2.copy(rF).negate());return q.setFromRotationMatrix(rm)}
 function poseParams(){return{cf:SU.cf,cr:SU.cr,frameY:SU.ym,framePitch:SU.pitch,steer:steerA,whip:P.onGround?0:P.whip*.95,skiF:SU.skiF-SU.pitch,skiR:SU.skiR-SU.pitch,
-    crouch:clamp((keys.tuck&&P.onGround&&P.v.length()>7?.55:0)+P.charge*1.3+(P.man?.15:0)+P.edgeVis*.25,0,1),lean:P.onGround?P.lean:0,absorb:SU.absorb,man:P.manA}}
+    crouch:clamp((keys.tuck&&P.onGround&&P.v.length()>7?.55:0)+P.charge*1.3+(P.man?.15:0)+P.edgeVis*.25,0,1),lean:P.onGround?P.lean:0,absorb:SU.absorb,man:P.manA,push:P.pushPh||0}}
 function posRider(R,dt){
   if(P.onGround||state==='crash'){rF.copy(fw);rU.copy(smN)}
   else{const c=Math.cos(P.flip),s=Math.sin(P.flip);tmp.set(Math.sin(P.yaw),0,Math.cos(P.yaw));rF.copy(tmp).multiplyScalar(c);rF.y-=s;rU.copy(tmp).multiplyScalar(s);rU.y+=c}
@@ -652,9 +653,26 @@ function startMode(m){
 const faceEl=document.getElementById('face');
 let miniRot=false;try{miniRot=localStorage.getItem('rl2-minirot')==='1'}catch(e){}
 let last=performance.now(),acc=0;
+// ---------- rewind: hold Z to roll back along your path (up to 20 s), let go to carry on ----------
+function rewindAllowed(){return!(RACE&&RACE.run)&&!(window.MP&&MP.lms)}
+function rewindStep(dt){
+  const want=keys.rewind&&rewindAllowed();
+  if(!want){if(REW.on){REW.on=false;$('rewindFx').hidden=true;acc=0;if(state==='crash')state='ride'}
+    if(keys.rewind&&!rewindAllowed()&&(REW.warn-=dt)<=0){REW.warn=2;toast('Rewind is off during races')}
+    // record where you've been
+    if(state==='ride'){REW.t+=dt;if(REW.t>=1/30){REW.t=0;REW.buf.push({p:P.p.clone(),v:P.v.clone(),yaw:P.yaw,lean:P.lean,g:P.onGround,flip:P.flip,flipV:P.flipV,spin:P.spin,spinV:P.spinV,whip:P.whip,airT:P.airT,mode:P.mode,man:P.man,manA:P.manA});if(REW.buf.length>600)REW.buf.shift()}}
+    return false}
+  if(!REW.on){REW.on=true;$('rewindFx').hidden=false;tracks.cut();if(state==='crash'){state='ride';$('crashMsg').classList.remove('on')}}
+  // two snapshots per frame-tick at 30 Hz = double speed backwards
+  REW.t+=dt;while(REW.t>=1/60&&REW.buf.length>1){REW.t-=1/60;REW.buf.pop()}
+  const s=REW.buf[REW.buf.length-1];if(!s){return true}
+  P.p.copy(s.p);P.v.copy(s.v);P.yaw=s.yaw;P.lean=s.lean;P.onGround=s.g;P.flip=s.flip;P.flipV=s.flipV;P.spin=s.spin;P.spinV=s.spinV;P.whip=s.whip;P.airT=s.airT;P.mode=s.mode;P.man=s.man;P.manA=s.manA;P.crashT=0;
+  if(REW.buf.length<=1)$('rewindFx').textContent='⏪ Rewind · that\'s as far back as it goes';else $('rewindFx').textContent='⏪ Rewind · let go of Z to ride on';
+  return true}
 function frame(now){
   const rdt=Math.min(.5,(now-last)/1000),dt=Math.min(.05,rdt);last=now;time+=dt;
-  if(state==='ride'||state==='crash'){acc+=dt;let n=0;while(acc>=1/120&&n<8){step(1/120);acc-=1/120;n++}if(n===8)acc=0}
+  if((state==='ride'||state==='crash')&&rewindStep(dt)){}
+  else if(state==='ride'||state==='crash'){acc+=dt;let n=0;while(acc>=1/120&&n<8){step(1/120);acc-=1/120;n++}if(n===8)acc=0}
   else if(state==='lift')liftStep(rdt);
   if(world){
     const cx=state==='title'?200:P.p.x,cz=state==='title'?1100:P.p.z;

@@ -45,6 +45,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #mpPlayers{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px}#mpPlayers li{display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:12px;background:#eef3f8}#mpPlayers li span{color:#5a6472;font-size:14px;flex:1}
 .mpSet{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}.mpSet label{display:grid;gap:3px;font-weight:700;font-size:13px}
 #mpChat{height:110px;overflow:auto;background:#f4f7fa;border-radius:12px;padding:8px 10px;font-size:14px;margin:10px 0 6px}#mpChat .sys{color:#6b7686;font-style:italic}#mpChatIn{width:100%;box-sizing:border-box}
+#rewindFx{position:fixed;inset:0;pointer-events:none;z-index:4;display:flex;align-items:flex-start;justify-content:center;padding-top:90px;font:800 26px "Barlow Condensed",sans-serif;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.5);background:radial-gradient(ellipse at center,rgba(60,120,255,0) 55%,rgba(40,90,220,.35) 100%)}#rewindFx[hidden]{display:none}
 #face{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 60%,rgba(255,255,255,.55),rgba(250,252,255,.97) 70%);z-index:5}#forecast{margin:-4px 0 14px;font-weight:700;color:#2d4f7a}
 #score{font-size:32px;font-weight:800}
 #scoreBox span{font-size:14px;font-weight:600;opacity:.85}
@@ -80,6 +81,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
   <div id="zone" class="glass"></div>
   <div id="miniBox"><canvas id="mini" width="300" height="300"></canvas><div id="scoreBox"><div id="score">0</div><span>score</span></div><div id="wxHud" class="glass"></div></div>
   <div id="face"></div>
+  <div id="rewindFx" hidden>⏪ Rewind</div>
   <div id="mpHud" class="glass" hidden><span id="mpHudTxt"></span></div>
   <div id="mpBoard" class="glass" hidden></div>
   <div id="mpCount" hidden></div>
@@ -157,7 +159,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
     <h1>Ridge<i>line</i></h1>
     <p class="lede">A ski bike game. Carve, drift, manual and flip your way down five peaks, then ride the lifts back up.</p>
     <p id="forecast"></p>
-    <p id="ver" style="position:absolute;right:18px;bottom:12px;margin:0;font-size:12px;color:#8a94a2;font-weight:700">v8.4</p>
+    <p id="ver" style="position:absolute;right:18px;bottom:12px;margin:0;font-size:12px;color:#8a94a2;font-weight:700">v8.5</p>
     <div id="loading"><div id="loadBar"></div></div>
     <div class="modes">
       <button class="mode" id="goFixed" disabled><span class="ic" style="background:#2d6fd6">▲</span><span><b>Ridgeline Resort</b><small>Five peaks, a backside basin and three villages: 53 runs with powder bowls, four parks, tree trails, 23 lifts and eight races.</small></span></button>
@@ -238,7 +240,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
       <div><span><kbd>Enter</kbd></span><span>Ride a lift (at the bottom station) or open the garage at the village's Yelo Shak Tuning</span></div>
       <div><span><kbd>M</kbd></span><span>Trail map, teleports and challenges</span></div>
       <div><span><kbd>C</kbd></span><span>First person or chase camera</span></div>
-      <div><span><kbd>R</kbd></span><span>Back up to a safe spot, or restart a race</span></div><div><span><kbd>N</kbd></span><span>Next song</span></div><div><span><kbd>Backspace</kbd></span><span>Quit the race you are in (or use the pause menu)</span></div>
+      <div><span><kbd>R</kbd></span><span>Back up to a safe spot, or restart a race</span></div><div><span><kbd>Z</kbd></span><span>Hold to rewind (up to 20 seconds, not in races)</span></div><div><span><kbd>N</kbd></span><span>Next song</span></div><div><span><kbd>Backspace</kbd></span><span>Quit the race you are in (or use the pause menu)</span></div>
     </div>
     <div style="margin-top:16px"><button class="btn" id="helpClose">Got it</button></div>
   </div>
@@ -295,21 +297,21 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
 </style>
 <div id="touch"><div><button data-k="left">◀</button><button data-k="right">▶</button></div><div><button data-k="drift">Drift</button><button data-k="manual">Manual</button><button data-k="brake">Stop</button><button data-k="tuck">Push</button><button data-k="jump">Jump</button></div></div>
 
-<script src="lib/three.min.js?v=8.4"></script>
-<script src="core.js?v=8.4"></script>
-<script src="weather.js?v=8.4"></script>
-<script src="models.js?v=8.4"></script>
-<script src="bike.js?v=8.4"></script>
-<script src="world_fixed.js?v=8.4"></script>
-<script src="world.js?v=8.4"></script>
-<script src="map3d.js?v=8.4"></script>
-<script src="garage.js?v=8.4"></script>
-<script src="races.js?v=8.4"></script>
-<script src="game.js?v=8.4"></script>
-<script src="lib/peerjs.min.js?v=8.4"></script>
-<script src="animals.js?v=8.4"></script>
-<script src="nav.js?v=8.4"></script>
-<script src="mp.js?v=8.4"></script>
-<script src="music.js?v=8.4"></script>
+<script src="lib/three.min.js?v=8.5"></script>
+<script src="core.js?v=8.5"></script>
+<script src="weather.js?v=8.5"></script>
+<script src="models.js?v=8.5"></script>
+<script src="bike.js?v=8.5"></script>
+<script src="world_fixed.js?v=8.5"></script>
+<script src="world.js?v=8.5"></script>
+<script src="map3d.js?v=8.5"></script>
+<script src="garage.js?v=8.5"></script>
+<script src="races.js?v=8.5"></script>
+<script src="game.js?v=8.5"></script>
+<script src="lib/peerjs.min.js?v=8.5"></script>
+<script src="animals.js?v=8.5"></script>
+<script src="nav.js?v=8.5"></script>
+<script src="mp.js?v=8.5"></script>
+<script src="music.js?v=8.5"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@
 // Peer-to-peer over WebRTC (PeerJS). The host's browser is the hub: everyone sends their state to the host,
 // the host sends everyone's state back. No game server needed; PeerJS's free broker only introduces the browsers.
 (function(){
-const PFX='ridgeline-skibike-v1-',MP_VER='8.4';
+const PFX='ridgeline-skibike-v1-',MP_VER='8.5';
 const MAXP=8,SEND_HZ=15,INTERP=.12;
 const Q=new URLSearchParams(location.search);
 // for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
@@ -25,7 +25,7 @@ let myName='';try{myName=localStorage.getItem('rl2-name')||''}catch(e){}
 
 // ---------- helpers ----------
 function hostNow(){return performance.now()+MP.clockOff}
-function myBuild(){return{vehicle:BUILD.vehicle,frame:BUILD.frame,fork:BUILD.fork,shock:BUILD.shock,skis:BUILD.skis,bars:BUILD.bars,livery:BUILD.livery,outfit:BUILD.outfit,frameCol:BUILD.frameCol,accentCol:BUILD.accentCol}}
+function myBuild(){return{vehicle:BUILD.vehicle,frame:BUILD.frame,fork:BUILD.fork,shock:BUILD.shock,skis:BUILD.skis,board:BUILD.board,bars:BUILD.bars,livery:BUILD.livery,outfit:BUILD.outfit,frameCol:BUILD.frameCol,accentCol:BUILD.accentCol}}
 function withBuild(b,fn){const old=BUILD;BUILD=Object.assign({},old,b||{});try{return fn()}finally{BUILD=old}}
 const rq=new THREE.Quaternion();
 function myState(){
@@ -33,7 +33,7 @@ function myState(){
   riderQuat(rq);const c=poseParams(),y=P.p.y-(P.onGround?P.sink*.9:0);
   return[+P.p.x.toFixed(2),+y.toFixed(2),+P.p.z.toFixed(2),+rq.x.toFixed(3),+rq.y.toFixed(3),+rq.z.toFixed(3),+rq.w.toFixed(3),
     +c.steer.toFixed(2),+c.whip.toFixed(2),+c.crouch.toFixed(2),+c.lean.toFixed(2),+(c.man||0).toFixed(2),
-    state==='lift'?2:state==='crash'?3:1,Math.round(P.v.length()*3.6),RACE&&RACE.run?1:0,state==='lift'&&curLift?curLift.id:-1,state==='lift'?+liftS.toFixed(1):0,liftRev?1:0,+seatOff.toFixed(2)]}
+    state==='lift'?2:state==='crash'?3:1,Math.round(P.v.length()*3.6),RACE&&RACE.run?1:0,state==='lift'&&curLift?curLift.id:-1,state==='lift'?+liftS.toFixed(1):0,liftRev?1:0,+seatOff.toFixed(2),+(c.push||0).toFixed(2)]}
 
 // ---------- networking ----------
 function newPeer(id){return new Promise((res,rej)=>{const p=id?new Peer(id,PEER_OPTS):new Peer(PEER_OPTS);let done=false;
@@ -119,7 +119,7 @@ function clientHandle(m){
   else if(m.t==='full'){status('That lobby is full ('+MAXP+' players).');leave(true)}
   else if(m.t==='pong'){const rtt=performance.now()-m.echo;MP.clockOff=m.hostNow-performance.now()+rtt/2}
 }
-function applyLobby(m){const old=MP.lobby;MP.lobby=m.lobby;const keep={};for(const id in m.players){keep[id]=Object.assign(MP.players[id]||{},m.players[id]);if(MP.players[id]&&JSON.stringify(MP.players[id].build)!==JSON.stringify(m.players[id].build))dropModel(id)}
+function applyLobby(m){const old=MP.lobby;MP.lobby=m.lobby;const keep={};for(const id in m.players){if(MP.players[id]&&JSON.stringify(MP.players[id].build)!==JSON.stringify(m.players[id].build))dropModel(id);keep[id]=Object.assign(MP.players[id]||{},m.players[id])}
   for(const id in MP.players)if(!keep[id])dropModel(id);MP.players=keep;MP.results=m.results||{};
   if(m.lobby.weather!==old.weather||!MP.wxSet){MP.wxSet=true;applyWeather(m.lobby.weather)}
   renderLobby();renderBoard()}
@@ -175,7 +175,7 @@ function updRemotes(){const now=performance.now(),rt=now-INTERP*1000;
     pv.set(lerp(a[0],s[0],big?1:u),lerp(a[1],s[1],big?1:u),lerp(a[2],s[2],big?1:u));
     qa.set(a[3],a[4],a[5],a[6]);qb.set(s[3],s[4],s[5],s[6]);qa.slerp(qb,big?1:Math.min(1,u));
     const M=r.model;M.root.position.copy(pv);M.root.quaternion.copy(qa);M.root.visible=s[12]!==2||true;
-    poseBike(M,{cf:M.restF,cr:M.restR,frameY:0,framePitch:0,steer:s[7],whip:s[8],crouch:s[9],lean:s[10],absorb:0,skiF:0,skiR:0});M.tiltG.rotation.x=s[11]||0;
+    poseBike(M,{cf:M.restF,cr:M.restR,frameY:0,framePitch:0,steer:s[7],whip:s[8],crouch:s[9],lean:s[10],absorb:0,skiF:0,skiR:0,push:s[19]||0});M.tiltG.rotation.x=s[11]||0;
     if(s[12]===2){M.root.position.y-=.45;poseBike(M,{cf:M.restF,cr:M.restR,frameY:0,framePitch:0,steer:0,whip:0,crouch:.9,lean:0,absorb:.25,skiF:0,skiR:0})} // sitting on the chair
     // name tag
     const d=camera.position.distanceTo(pv);tmp.copy(pv);tmp.y+=2.5;tmp.project(camera);
