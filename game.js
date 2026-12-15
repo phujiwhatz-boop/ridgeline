@@ -117,12 +117,12 @@ function bakeRider(b,crouch){const old=BUILD;BUILD=Object.assign({},old,b);let B
   const parts=[];B.root.traverse(o=>{let v=true;for(let p=o;p;p=p.parent)if(!p.visible){v=false;break}if(o.isMesh&&v&&o.geometry)parts.push({g:o.geometry,m:o.matrixWorld.clone(),c:(o.material.color||new THREE.Color(1,1,1)).clone()})});
   return mergeParts(parts)}
 function npcGeos(){if(NPC_GEOS)return NPC_GEOS;const L=['ember','glacier','stealth','volt','royal','candy'],O=['navy','red','forest','sun','ice'];NPC_GEOS=[];
-  [['bike',2],['ski',3],['board',2],['scoot',1],['skate',1]].forEach(([v,n],k)=>{for(let i=0;i<n;i++)NPC_GEOS.push({kind:v,geo:bakeRider({vehicle:v,livery:L[(k*2+i)%L.length],outfit:O[(k+i*2)%O.length],skis:['all','groom','pow','park'][i%4],board:['all','pow'][i%2]},v==='bike'?.35:.25)})});
+  [['bike',3],['ski',3],['board',3],['scoot',3],['skate',3]].forEach(([v,n],k)=>{for(let i=0;i<n;i++)NPC_GEOS.push({kind:v,geo:bakeRider({vehicle:v,livery:L[(k*2+i)%L.length],outfit:O[(k+i*2)%O.length],skis:['all','groom','pow','park'][i%4],board:['all','pow'][i%2]},v==='bike'?.35:.25)})});
   return NPC_GEOS}
 function makeNPCs(){
   npcs.forEach(n=>scene.remove(n.mesh));npcs=[];if(mode!=='fixed')return;
   const r=rng(42),runs=RUNS.filter(r=>r.kind!=='trail');
-  {const geos=npcGeos(),pick=runs.filter(r=>r.kind!=='powder'||r.diff!=='double');for(let i=0;i<26;i++){const gg=geos[i%geos.length],run=pick[(i*7+3)%pick.length],pa=world.paths[run.id],m=new THREE.Mesh(gg.geo,vcSmooth);m.castShadow=true;scene.add(m);
+  {const geos=npcGeos(),pick=runs.filter(r=>r.kind!=='powder'||r.diff!=='double');for(let i=0;i<55;i++){const gg=geos[i%geos.length],run=pick[(i*7+3)%pick.length],pa=world.paths[run.id],m=new THREE.Mesh(gg.geo,vcSmooth);m.castShadow=true;scene.add(m);
     const base={bike:10,ski:9,board:8,scoot:8,skate:6}[gg.kind];npcs.push({mesh:m,pa,s:r()*pa.len*.9,spd:base+r()*5+(run.diff==='black'?3:0),ph:r()*6,amp:Math.min(run.w/2-4,5+r()*8),freq:.04+r()*.03,x:0,z:0,veh:true})}}
   for(let i=0;i<30;i++){const run=runs[i%runs.length],pa=world.paths[run.id],m=new THREE.Mesh(SKIER_GEOS[i%SKIER_GEOS.length],vcSmooth);m.castShadow=true;scene.add(m);
     npcs.push({mesh:m,pa,s:r()*pa.len*.9,spd:7+r()*6+(run.diff==='black'?4:0),ph:r()*6,amp:Math.min(run.w/2-4,6+r()*8),freq:.045+r()*.03,x:0,z:0})}
