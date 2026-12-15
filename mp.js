@@ -3,7 +3,7 @@
 // Peer-to-peer over WebRTC (PeerJS). The host's browser is the hub: everyone sends their state to the host,
 // the host sends everyone's state back. No game server needed; PeerJS's free broker only introduces the browsers.
 (function(){
-const PFX='ridgeline-skibike-v1-';
+const PFX='ridgeline-skibike-v1-',MP_VER='8.2';
 const MAXP=8,SEND_HZ=15,INTERP=.12;
 const Q=new URLSearchParams(location.search);
 // for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
@@ -72,11 +72,11 @@ async function joinGame(){
   conn.on('iceStateChanged',s=>{ice=s;if(opened)return;
     if(s==='checking')status('Step 3 of 3: found the lobby, connecting to the host...');
     if(s==='failed')fail('Found the lobby but could not connect to the host. One of your networks (often school wifi) blocks player-to-player connections. Try a phone hotspot or home wifi on one side.')});
-  conn.on('open',()=>{opened=true;status('');MP.hostConn=conn;MP.code=code;MP.active=true;MP.host=false;conn.send({t:'hello',name:myName,build:myBuild(),now:performance.now()})});
+  conn.on('open',()=>{opened=true;status('');MP.hostConn=conn;MP.code=code;MP.active=true;MP.host=false;conn.send({t:'hello',ver:MP_VER,name:myName,build:myBuild(),now:performance.now()})});
   conn.on('data',m=>clientHandle(m));
   conn.on('close',()=>{if(MP.active){toast('The host closed the lobby');leave(true);status('The host closed the lobby.')}});
   conn.on('error',e=>{if(!opened)fail('Connection error: '+(e&&e.type||e))});
-  setTimeout(()=>{if(!opened)fail(ice?'Found the lobby but the connection timed out (stuck at "'+ice+'"). One of your networks probably blocks player-to-player connections. Try a phone hotspot or home wifi.':'Could not reach lobby '+code+'. Check the code, and that the host still has the game open.')},30000);
+  setTimeout(()=>{if(!opened)fail(!ice?'Found lobby '+code+' but the host\'s game never answered. The host is probably playing inside Claude (the artifact), which blocks connections. The host needs to open the game from your website link (GitHub Pages) and host from there.':ice?'Found the lobby but the connection timed out (stuck at "'+ice+'"). One of your networks probably blocks player-to-player connections. Try a phone hotspot or home wifi.':'Could not reach lobby '+code+'. Check the code, and that the host still has the game open.')},30000);
 }
 function netMsg(e){const t=e&&e.type;if(t==='browser-incompatible')return'This browser cannot do peer-to-peer connections.';
   if(t==='network'||t==='server-error'||t==='socket-error'||(e&&e.message==='timeout'))return'Could not reach the lobby service (0.peerjs.com). Check your internet, or the network may block it.';return'Connection problem: '+(t||e)}
@@ -86,6 +86,7 @@ function lobbyMsg(){return{t:'lobby',lobby:MP.lobby,players:MP.players,results:M
 
 // ---------- host side ----------
 function hostHandle(conn,m){const id=conn.peer;
+  if(m.t==='hello'&&m.ver!==MP_VER){conn.send({t:'ver',host:MP_VER});addChat(null,'Someone tried to join with a different version of the game ('+(m.ver||'old')+'). They need to reload the page.');setTimeout(()=>conn.close(),500);return}
   if(m.t==='hello'){MP.conns.set(id,conn);MP.players[id]={name:clean(m.name),build:m.build||{}};
     conn.send({...lobbyMsg(),t:'welcome',id,hostNow:performance.now(),echo:m.now});sendAll(lobbyMsg(),id);
     addChat(null,MP.players[id].name+' joined');sendAll({t:'chat',from:null,txt:MP.players[id].name+' joined'});renderLobby();
@@ -113,6 +114,7 @@ function clientHandle(m){
   else if(m.t==='start'){MP.lobby=m.lobby;beginRound(m.lobby,m.at-MP.clockOff)}
   else if(m.t==='results'){MP.results=m.results;renderBoard()}
   else if(m.t==='chat'){addChat(m.from,m.txt)}
+  else if(m.t==='ver'){status('Your game is a different version from the host\'s (host has v'+m.host+', you have v'+MP_VER+'). Both of you reload the page (Cmd+Shift+R) and check the version number on the title screen matches.');leave(true)}
   else if(m.t==='full'){status('That lobby is full ('+MAXP+' players).');leave(true)}
   else if(m.t==='pong'){const rtt=performance.now()-m.echo;MP.clockOff=m.hostNow-performance.now()+rtt/2}
 }
@@ -218,7 +220,8 @@ function leave(silent){
   for(const[id]of MP.remotes)dropModel(id);
   Object.assign(MP,{active:false,host:false,code:null,me:null,peer:null,hostConn:null,players:{},results:{},raceRound:-1,wxSet:false});MP.conns=new Map();
   $('mpBoard').hidden=true;$('mpHud').hidden=true;$('mpChat').innerHTML='';MP.chat=[];renderLobby()}
-MP.open=()=>{state='mp';show('mp');$('mpName').value=myName;renderLobby();if(!MP.active)status('')};
+MP.embedded=(()=>{try{return window.self!==window.top}catch(e){return true}})();
+MP.open=()=>{state='mp';show('mp');$('mpEmbed').hidden=!MP.embedded;$('mpName').value=myName;renderLobby();if(!MP.active)status('')};
 
 function init(){
   const rs=$('mpRace');RACES.forEach(R=>{const o=document.createElement('option');o.value=R.id;o.textContent=R.name;rs.append(o)});
