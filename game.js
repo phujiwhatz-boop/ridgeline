@@ -340,26 +340,27 @@ function gameOver(){
   state='over';$('crashMsg').classList.remove('on');
   const d=Math.max(0,Math.round(P.p.z-P.dist0)),score=Math.round(P.score+d);
   let best=0;try{best=+localStorage.getItem('rl2-endless-best')||0;if(score>best){best=score;localStorage.setItem('rl2-endless-best',best)}}catch(e){}
-  $('oWhy').textContent=P.whyCrash||'Wiped out';$('oDist').textContent=d;$('oTop').textContent=Math.round(P.topSpd*3.6);$('oAir').textContent=P.bestAir.toFixed(1);$('oScore').textContent=score.toLocaleString();$('oBest').textContent=best.toLocaleString();
+  $('oWhy').textContent=P.whyCrash||'Wiped out';$('oDist').textContent=UNITS.imp?Math.round(d*3.28084):d;$('oDistU').textContent=UNITS.imp?'feet':'metres';$('oTop').textContent=uSpd(P.topSpd);$('oTopU').textContent='top '+uSpdL();$('oAir').textContent=P.bestAir.toFixed(1);$('oScore').textContent=score.toLocaleString();$('oBest').textContent=best.toLocaleString();
   show('over');
 }
 
 // ---------- lifts ----------
-let liftS=0,liftLook=0,curLift=null;
+let liftS=0,liftLook=0,liftPitch=0,curLift=null,seatOff=0;
 function nearShop(){return mode==='fixed'&&P.onGround&&P.v.length()<7&&Math.hypot(P.p.x-SHOP.x,P.p.z-SHOP.z)<15}
 let liftRev=false;
-function nearLift(){if(mode!=='fixed'||!P.onGround||P.v.length()>9)return null;for(const L of world.lifts){const r=L.type==='carpet'?10:L.surf?16:30;if(Math.hypot(P.p.x-(L.B.x-L.dir.x*8),P.p.z-(L.B.z-L.dir.z*8))<r){L._rev=false;return L}
+function nearLift(){if(mode!=='fixed'||!P.onGround||P.v.length()>9)return null;for(const L of world.lifts){const r=L.type==='carpet'?14:L.surf?16:30;if(Math.hypot(P.p.x-(L.B.x-L.dir.x*8),P.p.z-(L.B.z-L.dir.z*8))<r){L._rev=false;return L}
     if(L.both&&Math.hypot(P.p.x-(L.T.x+L.dir.x*8),P.p.z-(L.T.z+L.dir.z*8))<r){L._rev=true;return L}}return null}
-function rideLift(L){curLift=L;liftRev=!!L._rev;state='lift';liftS=0;liftLook=0;tracks.cut();P.parkSet.clear();P.lifts.add(L.id);visited.l[L.id]=1;saveVisited();challenge('lift');if(Object.keys(visited.l).length>=LIFTS.length)challenge('lifts');if([1,2,3,12,13,15].every(i=>visited.l[i]))challenge('peaks');if(L.id===11)challenge('glacier');if(visited.l[19]&&visited.l[20])challenge('link');if(L.type==='tbar')challenge('tbar');if(WX.kind==='storm')challenge('storm');
-  $('prompt').textContent=L.name+' · Space to skip · A/D to look around';$('prompt').classList.add('on')}
+function rideLift(L){curLift=L;liftRev=!!L._rev;state='lift';liftS=0;seatOff=0;if(window.MP)MP.onBoard(L);liftLook=0;tracks.cut();P.parkSet.clear();P.lifts.add(L.id);visited.l[L.id]=1;saveVisited();challenge('lift');if(Object.keys(visited.l).length>=LIFTS.length)challenge('lifts');if([1,2,3,12,13,15].every(i=>visited.l[i]))challenge('peaks');if(L.id===11)challenge('glacier');if(visited.l[19]&&visited.l[20])challenge('link');if(L.type==='tbar')challenge('tbar');if(WX.kind==='storm')challenge('storm');
+  $('prompt').textContent=L.name+' · Space to skip · look around with the mouse or WASD';$('prompt').classList.add('on')}
 function liftStep(dt){
   const L=curLift,sp=LIFT_SPD[L.type],len=L.surf?L.len:L.cumUp[L.cumUp.length-1];liftS+=dt*sp;
-  liftLook+=(((keys.right?1:0)-(keys.left?1:0))*1.4-liftLook)*Math.min(1,dt*3);
+  liftLook+=(((keys.right?1:0)-(keys.left?1:0))*1.4-liftLook)*Math.min(1,dt*3);liftPitch+=(((keys.tuck?1:0)-(keys.brake?1:0))*.6-liftPitch)*Math.min(1,dt*3);
   if(L.surf){const t=Math.min(1,liftS/L.len),x=L.B.x+(L.T.x-L.B.x)*t,z=L.B.z+(L.T.z-L.B.z)*t;tmp.set(x,world.H(x,z),z);P.yaw=Math.atan2(L.dir.x,L.dir.z)}
   else if(liftRev){const L2=L.cumDn[L.cumDn.length-1];world.along(L.dn,L.cumDn,Math.max(0,L2-liftS),tmp);if(L.own){L.own.position.copy(tmp);L.own.rotation.y=L.yaw;L.own.visible=camMode!=='fp'}tmp.y-=3.4;P.yaw=L.yaw+Math.PI}
+  else if(!liftRev&&seatOff){world.along(L.up,L.cumUp,Math.min(liftS,len),tmp);if(L.own){L.own.position.copy(tmp);L.own.rotation.y=L.yaw+Math.PI;L.own.visible=!(L.type==='gondola'&&camMode==='fp')}tmp.addScaledVector(L.perp,seatOff);tmp.y-=L.type==='gondola'?3.4:2.1}
   else{world.along(L.up,L.cumUp,Math.min(liftS,len),tmp);if(L.own){L.own.position.copy(tmp);L.own.rotation.y=L.yaw+Math.PI;L.own.visible=!(L.type==='gondola'&&camMode==='fp')}tmp.y-=L.type==='gondola'?3.4:2.1}
   if(liftS>=len){if(L.own)L.own.visible=false;$('prompt').classList.remove('on');const ex=liftRev?L.exitB:L.exit;placeAt(ex.x,ex.z,ex.yaw,2);state='ride';flash(.4);return}
-  P.p.copy(tmp);P.v.set(0,0,0);
+  if(dt>0)P.v.copy(tmp).sub(P.p).divideScalar(dt);if(P.v.length()>60)P.v.set(0,0,0);P.p.copy(tmp);
 }
 
 // ---------- camera ----------
@@ -375,9 +376,12 @@ function updateCamera(dt){
   setFw(smN);
   P.boostFx*=Math.exp(-3*dt);
   if(state==='lift'){
-    const d=curLift.dir,sg=liftRev?-1:1,a=liftLook,ca=Math.cos(a),sa=Math.sin(a);f0.set(sg*(d.x*ca+d.z*sa),-.16,sg*(-d.x*sa+d.z*ca)).normalize();
-    camera.position.copy(P.p).add(tmp.set(0,curLift.surf?1.6:.9,0));camera.up.set(0,1,0);camera.lookAt(tmp2.copy(camera.position).add(f0));
-    cockpit.root.visible=false;rider.root.visible=false;fovTo(68,dt);return;
+    const d=curLift.dir,sg=liftRev?-1:1,a=liftLook,ca=Math.cos(a),sa=Math.sin(a);f0.set(sg*(d.x*ca+d.z*sa),-.16+liftPitch,sg*(-d.x*sa+d.z*ca)).normalize();
+    cockpit.root.visible=false;
+    if(camMode==='chase'){camT.copy(P.p).addScaledVector(tmp.set(f0.x,0,f0.z).normalize(),-7).add(tmp2.set(0,2.4,0));chasePos.lerp(camT,1-Math.exp(-dt*6));camera.position.copy(chasePos);camera.up.set(0,1,0);camera.lookAt(tmp.copy(P.p).add(tmp2.set(0,.8,0)));
+      rider.root.visible=true;rider.root.position.copy(P.p);if(!curLift.surf)rider.root.position.y-=.45;rider.root.rotation.set(0,P.yaw+Math.PI,0);poseBike(rider,{cf:rider.restF,cr:rider.restR,frameY:0,framePitch:0,steer:0,whip:0,crouch:.9,lean:0,absorb:.25,skiF:0,skiR:0})}
+    else{camera.position.copy(P.p).add(tmp.set(0,curLift.surf?1.6:.9,0));camera.up.set(0,1,0);camera.lookAt(tmp2.copy(camera.position).add(f0));rider.root.visible=false}
+    mouseLook(dt);fovTo(68,dt);return;
   }
   if(camMode==='chase'){
     const vh=tmp.copy(P.v).setY(0);
@@ -390,7 +394,7 @@ function updateCamera(dt){
     camera.position.copy(chasePos);camera.up.set(0,1,0);
     camera.lookAt(tmp.copy(P.p).addScaledVector(chaseDir,2.5).add(tmp2.set(0,.9,0)));
     cockpit.root.visible=false;rider.root.visible=true;rider.root.position.copy(P.p);if(P.onGround)rider.root.position.y-=P.sink*.9;posRider(rider,dt);
-    fovTo(clamp(65+spd*.35+P.boostFx*5,65,90),dt);return;
+    mouseLook(dt);fovTo(clamp(65+spd*.35+P.boostFx*5,65,90),dt);return;
   }
   rider.root.visible=false;
   let tilt=.16,k=Math.min(1,dt*16);
@@ -426,7 +430,19 @@ function updateCamera(dt){
   if(cb.visible){const vt=tilt;cb.position.set(0,0,0);cb.rotation.set(0,0,0);posePlayer(cockpit,dt);cb.updateMatrixWorld(true);
     const E=cockpit.R.head.getWorldPosition(tmp2);camera.worldToLocal(E);E.add(tmp.set(0,.08,STATS.kind==='skate'?.12:.5));eyeY=E.y;
     E.applyAxisAngle(XAX,vt);cb.rotation.set(vt,0,0);cb.position.copy(E).negate();}
+  // turn your head with the mouse; the bike stays put
+  if(mouseLook(dt)&&cb.visible){const qi=mlQ.clone().invert();cb.position.applyQuaternion(qi);cb.quaternion.premultiply(qi)}
 }
+// ---------- mouse look: click the game to grab the mouse, move it to look around, Esc lets go ----------
+let mlY=0,mlP=0,mlIdle=9;const mlQ=new THREE.Quaternion(),mlE=new THREE.Euler(0,0,0,'YXZ');
+let mouseOn=true;try{mouseOn=localStorage.getItem('rl2-mouse')!=='off'}catch(e){}
+renderer.domElement.addEventListener('click',()=>{if(mouseOn&&(state==='ride'||state==='lift')&&renderer.domElement.requestPointerLock)try{renderer.domElement.requestPointerLock()}catch(e){}});
+addEventListener('mousemove',e=>{if(document.pointerLockElement!==renderer.domElement)return;mlY=clamp(mlY-e.movementX*.0022,-2.2,2.2);mlP=clamp(mlP-e.movementY*.0022,-1.1,1);mlIdle=0});
+function mouseLook(dt){mlIdle+=dt;
+  // in a run the view drifts back to straight ahead when you stop moving the mouse
+  if(state==='ride'&&mlIdle>1.2){const k=Math.min(1,dt*2.5);mlY-=mlY*k;mlP-=mlP*k}
+  if(Math.abs(mlY)<1e-4&&Math.abs(mlP)<1e-4){mlQ.identity();return false}
+  mlE.set(mlP,mlY,0);mlQ.setFromEuler(mlE);camera.quaternion.multiply(mlQ);return true}
 function fovTo(f,dt){fov+=(f-fov)*Math.min(1,dt*3);camera.fov=fov;camera.updateProjectionMatrix()}
 const rm=new THREE.Matrix4(),rF=V3(),rU=V3(),rR=V3();
 function posePlayer(R,dt){
@@ -473,7 +489,7 @@ const SCREENS=['title','pause','map','over','help','garage','races','raceDone','
 function show(id){SCREENS.forEach(s=>$(s).hidden=s!==id);$('hud').hidden=!!id}
 function hud(dt){
   const spd=P.v.length();
-  $('kmh').textContent=Math.round(spd*3.6);$('gauge').firstChild.style.width=Math.min(100,spd*3.6/1.2)+'%';
+  $('kmh').textContent=uSpd(spd);$('spdU').textContent=uSpdL();$('gauge').firstChild.style.width=Math.min(100,spd*3.6/1.2)+'%';
   const d=mode==='endless'?Math.max(0,Math.round(P.p.z-P.dist0)):0;
   $('score').textContent=Math.round(P.score+d).toLocaleString();
   $('modeTag').textContent=P.man?'Manual '+P.manT.toFixed(1)+' s':P.boostFx>.4?'Carve boost!':P.mode==='hockey'?'Hockey stop':P.mode==='drift'?'Drift':!P.onGround?'Air '+P.airT.toFixed(1)+' s':P.edgeVis>.35?'Carving':spd<1.2?'Stopped':'';
@@ -490,7 +506,9 @@ function drawMini(){
   if(mode!=='fixed'||!mapImg){x.fillStyle='#e8eef6';x.fillRect(0,0,S,S);x.fillStyle='#ff5a1f';x.beginPath();x.arc(S/2,S/2,10,0,TAU);x.fill();return}
   const span=700/MAPS*2,sx=(P.p.x-FX.x0)/MAPS*2-span/2,sz=(P.p.z-FX.z0)/MAPS*2-span/2;
   x.save();x.beginPath();x.arc(S/2,S/2,S/2,0,TAU);x.clip();x.fillStyle='#e8eef6';x.fillRect(0,0,S,S);
-  x.drawImage(mapImg,sx,sz,span,span,0,0,S,S);
+  if(miniRot){x.translate(S/2,S/2);x.rotate(Math.PI+P.yaw);x.translate(-S/2,-S/2)}
+  x.drawImage(mapImg,sx-span*.25,sz-span*.25,span*1.5,span*1.5,-S*.25,-S*.25,S*1.5,S*1.5);
+  if(window.NAV&&NAV.wp){const a=((NAV.wp.x-FX.x0)/MAPS*2-sx)*S/span,b=((NAV.wp.z-FX.z0)/MAPS*2-sz)*S/span,ca=clamp(a,10,S-10),cb=clamp(b,10,S-10);x.fillStyle='#ffc21a';x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.arc(ca,cb,7,0,TAU);x.fill();x.stroke()}
   const k=S/span;for(const n of npcs){const a=((n.x-FX.x0)/MAPS*2-sx)*k,b=((n.z-FX.z0)/MAPS*2-sz)*k;if(a>0&&a<S&&b>0&&b<S){x.fillStyle='rgba(27,29,34,.75)';x.beginPath();x.arc(a,b,4,0,TAU);x.fill()}}
   if(window.MP)MP.drawMini(x,k,sx,sz,S);
   x.translate(S/2,S/2);x.rotate(-P.yaw);x.fillStyle='#ff5a1f';x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.moveTo(0,16);x.lineTo(11,-10);x.lineTo(0,-4);x.lineTo(-11,-10);x.closePath();x.fill();x.stroke();x.restore();
@@ -499,8 +517,8 @@ function drawMini(){
 // ---------- challenges ----------
 const CH=[
   // riding
-  ['speed','Hit 90 km/h'],['speed2','Hit 130 km/h'],['carve','Chain 5 carve boosts'],['carve10','Chain 10 carve boosts'],['manual','Hold a manual for 5 seconds'],['manual10','Hold a manual for 10 seconds'],
-  ['hockey','Hockey stop from over 50 km/h'],['drift','Hold a drift for 3 seconds'],
+  ['speed','Hit '+uKmh(90)],['speed2','Hit '+uKmh(130)],['carve','Chain 5 carve boosts'],['carve10','Chain 10 carve boosts'],['manual','Hold a manual for 5 seconds'],['manual10','Hold a manual for 10 seconds'],
+  ['hockey','Hockey stop from over '+uKmh(50)],['drift','Hold a drift for 3 seconds'],
   // tricks
   ['back','Land a backflip'],['front','Land a front flip'],['double','Land a double flip'],['misty','Land a misty or a cork'],['720','Land a 720'],['1080','Land a 1080'],['whip','Land a whip'],
   ['kitchen','Land a flip + spin + whip in one jump'],['air3','Get 3 seconds of airtime'],['combo4','Land a 4-trick combo'],['combo','Score 10,000 points in one trick'],['score','Reach 50,000 points in one session'],
@@ -510,7 +528,7 @@ const CH=[
   ['bowl','Ride Powder Bowl top to bottom'],['couloir','Ride the Summit Couloir'],['headwall','Ride the Headwall without crashing'],['sentface','Ride Sentinel Face'],['farwest','Ride Far West from Hollow Ridge to Cedar Hollow'],
   ['runs10','Ride 10 different runs top to bottom'],['runs25','Ride 25 different runs top to bottom'],['runsall','Ride every run on the mountain'],
   // powder and weather
-  ['powder','Ride 500 m of deep powder'],['powder2','Ride 2 km of deep powder in one day'],['face','Get a face shot in deep powder'],['deep','Find a 45 cm deep stash'],['storm','Ride a lift in a snowstorm'],
+  ['powder','Ride '+uDist(500)+' of deep powder'],['powder2','Ride '+uDist(2000)+' of deep powder in one day'],['face','Get a face shot in deep powder'],['deep','Find a '+uDepth(.45)+' deep stash'],['storm','Ride a lift in a snowstorm'],
   // exploring
   ['lift','Ride a chairlift'],['tbar','Ride a T-bar'],['glacier','Ride the Glacier Express'],['link','Ride both village link gondolas'],['peaks','Reach the top of all six big peaks (by lift)'],['villages','Visit all three villages'],['lifts','Ride every lift on the mountain ('+LIFTS.length+')'],
   // races and garage
@@ -524,7 +542,8 @@ function runDone(r,clean){if(r.id===26&&STATS.kind==='scoot')challenge('scootbow
   if(!visited.r[r.id]){visited.r[r.id]=1;saveVisited();const n=Object.keys(visited.r).length;toast(`${r.name} done · ${n}/${RUNS.length} runs ridden`);if(n>=10)challenge('runs10');if(n>=25)challenge('runs25');if(n>=RUNS.length)challenge('runsall')}}
 let done={};try{done=JSON.parse(localStorage.getItem('rl2-ch')||'{}')}catch(e){}
 function challenge(id){if(done[id]||state==='title'||!CH.find(c=>c[0]===id))return;done[id]=1;try{localStorage.setItem('rl2-ch',JSON.stringify(done))}catch(e){}const c=CH.find(c=>c[0]===id);toast('Challenge complete · '+c[1]);chime();renderCh()}
-function renderCh(){const n=CH.filter(c=>done[c[0]]).length;$('chCount').textContent=`${n} of ${CH.length}`;$('chTitle').textContent=`Challenges ${n}/${CH.length}`;
+function chUnits(){const T={speed:'Hit '+uKmh(90),speed2:'Hit '+uKmh(130),hockey:'Hockey stop from over '+uKmh(50),powder:'Ride '+uDist(500)+' of deep powder',powder2:'Ride '+uDist(2000)+' of deep powder in one day',deep:'Find a '+uDepth(.45)+' deep stash'};for(const c of CH)if(T[c[0]])c[1]=T[c[0]]}
+function renderCh(){chUnits();const n=CH.filter(c=>done[c[0]]).length;$('chCount').textContent=`${n} of ${CH.length}`;$('chTitle').textContent=`Challenges ${n}/${CH.length}`;
   const ul=$('chList');ul.innerHTML='';const CHG={speed:'Riding',back:'Tricks',widow:'Runs',powder:'Powder and weather',lift:'Exploring',bikes:'Vehicles',gold:'Races and garage'};CH.forEach(([id,t])=>{if(CHG[id]){const h=document.createElement('li');h.className='h';h.textContent=CHG[id];ul.append(h)}const li=document.createElement('li');li.textContent=t;if(done[id])li.className='done';ul.append(li)})}
 
 // ---------- minimap image ----------
@@ -569,8 +588,12 @@ $('pHelp').onclick=()=>toggleHelp();$('optHelp').onclick=()=>toggleHelp();$('hel
 $('pCam').onclick=$('optCam').onclick=()=>toggleCam();
 $('pQ').onclick=$('optQ').onclick=()=>toggleQ();
 $('pQuit').onclick=()=>{endRace();toTitle()};
-$('pGarage').onclick=()=>openGarage('pause');$('wxChip').onclick=()=>cycleWeather();$('pWx').onclick=()=>cycleWeather();
-$('pNewDay').onclick=()=>{newDay();tracks.clear();pause(false);toast('New day: '+WXK[WX.kind].name+' · '+depthCm()+' cm off piste')};
+$('pGarage').onclick=()=>openGarage('pause');
+function syncNavOpts(){for(const id of['pUnits','optUnits'])$(id).textContent='Units: '+(UNITS.imp?'Imperial':'Metric');$('pMouse').textContent='Mouse look: '+(mouseOn?'On':'Off');$('pMiniRot').textContent='Minimap: '+(miniRot?'Turns with you':'North up')}
+$('pMouse').onclick=()=>{mouseOn=!mouseOn;try{localStorage.setItem('rl2-mouse',mouseOn?'on':'off')}catch(e){}if(!mouseOn&&document.exitPointerLock)document.exitPointerLock();syncNavOpts()};
+$('pUnits').onclick=$('optUnits').onclick=()=>{UNITS.imp=!UNITS.imp;try{localStorage.setItem('rl2-units',UNITS.imp?'imp':'met')}catch(e){}syncNavOpts();renderCh();wxUI()};
+$('pMiniRot').onclick=()=>{miniRot=!miniRot;try{localStorage.setItem('rl2-minirot',miniRot?'1':'0')}catch(e){}syncNavOpts()};setTimeout(syncNavOpts,0);$('wxChip').onclick=()=>cycleWeather();$('pWx').onclick=()=>cycleWeather();
+$('pNewDay').onclick=()=>{newDay();tracks.clear();pause(false);toast('New day: '+WXK[WX.kind].name+' · '+uDepth(WX.depth)+' off piste')};
 $('pQuitRace').onclick=()=>{endRace();pause(false);toast('Race abandoned')};$('garDone').onclick=()=>closeGarage();
 $('pRaces').onclick=()=>openRaces('pause');$('optRaces').onclick=()=>{if(!fixedWorld||!fixedWorld.ready)return;startMode('fixed');openRaces('title')};
 $('racesClose').onclick=()=>{if(GAR.from==='title'){state='title';show('title')}else{state='paused';show('pause')}};
@@ -594,17 +617,18 @@ function startMode(m){
 
 // ---------- main loop ----------
 const faceEl=document.getElementById('face');
+let miniRot=false;try{miniRot=localStorage.getItem('rl2-minirot')==='1'}catch(e){}
 let last=performance.now(),acc=0;
 function frame(now){
-  const dt=Math.min(.05,(now-last)/1000);last=now;time+=dt;
+  const rdt=Math.min(.5,(now-last)/1000),dt=Math.min(.05,rdt);last=now;time+=dt;
   if(state==='ride'||state==='crash'){acc+=dt;let n=0;while(acc>=1/120&&n<8){step(1/120);acc-=1/120;n++}if(n===8)acc=0}
-  else if(state==='lift')liftStep(dt);
+  else if(state==='lift')liftStep(rdt);
   if(world){
     const cx=state==='title'?200:P.p.x,cz=state==='title'?1100:P.p.z;
     world.update(cx,cz,state==='title'?1:2);
     if(world.kind==='fixed'){world.updateLift(time,state==='lift'?P.p:null);if(state==='ride'||state==='crash'||state==='lift')updNPCs(dt)}
   }
-  updateCamera(dt);if(window.MP)MP.tick(dt);
+  updateCamera(dt);if(window.MP)MP.tick(dt);if(window.NAV)NAV.tick(dt);
   const fp=state==='title'?V3(200,500,1100):P.p;
   sun.position.copy(fp).addScaledVector(SUN,200);sun.target.position.copy(fp);
   sky.position.copy(camera.position);skyMat.uniforms.t.value=time*(.6+WX.wind*.4);
@@ -617,7 +641,7 @@ function frame(now){
     scrapeG.gain.setTargetAtTime(on?clamp((P.mode==='hockey'?spd*.03:P.mode==='drift'?P.slip*spd*.025:P.slip*spd*.01),0,.45):0,t,.05);
     scrapeF.frequency.setTargetAtTime(P.mode==='hockey'?900:1500,t,.1)}
   if(RACE&&(state==='ride'||state==='crash'))raceStep(dt);
-  if(state==='ride'||state==='crash'){hud(dt);raceHud()}
+  if(state==='ride'||state==='crash'){hud(dt);raceHud()}else if(state==='lift')hud(dt);
   if(trickTimer>0){trickTimer-=dt;if(trickTimer<=0)$('trick').classList.remove('on')}
   if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').classList.remove('on')}
   if(state==='map')renderMap3D();else if(state==='garage')renderGarage(dt);else{renderer.setClearColor(0x000000,1);renderer.render(scene,camera)}

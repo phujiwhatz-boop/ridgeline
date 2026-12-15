@@ -1,0 +1,39 @@
+'use strict';
+// ================= soundtrack: shuffled playlist, fades between tracks, N skips, settings remembered =================
+(function(){
+const TRACKS=[["Alpine Descent","music/alpine-descent.m4a"],["Alpine Game II","music/alpine-game-ii.m4a"],["Alpine Game","music/alpine-game.m4a"],["Alpine Glide","music/alpine-glide.m4a"],
+  ["Downhill Serenity","music/downhill-serenity.m4a"],["Easy Descent II","music/easy-descent-ii.m4a"],["Easy Descent","music/easy-descent.m4a"],["Fresh Powder Glide","music/fresh-powder-glide.m4a"],
+  ["Fresh Snow Turns","music/fresh-snow-turns.m4a"],["Gliding Downhill","music/gliding-downhill.m4a"]];
+const M=window.MUSIC={on:true,vol:.55,order:[],i:-1,a:null,started:false,fade:null};
+try{const s=JSON.parse(localStorage.getItem('rl2-music')||'{}');if(s.on===false)M.on=false;if(typeof s.vol==='number')M.vol=s.vol}catch(e){}
+function save(){try{localStorage.setItem('rl2-music',JSON.stringify({on:M.on,vol:M.vol}))}catch(e){}}
+function shuffle(){M.order=TRACKS.map((_,i)=>i);for(let i=M.order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[M.order[i],M.order[j]]=[M.order[j],M.order[i]]}}
+function fadeTo(a,target,ms,done){const from=a.volume,t0=performance.now();clearInterval(a._f);a._f=setInterval(()=>{const u=Math.min(1,(performance.now()-t0)/ms);a.volume=from+(target-from)*u;if(u>=1){clearInterval(a._f);done&&done()}},40)}
+function play(next){
+  if(!M.on)return;if(!M.order.length)shuffle();
+  M.i=(M.i+1)%M.order.length;if(M.i===0&&M.started)shuffle();
+  const [title,src]=TRACKS[M.order[M.i]],old=M.a,a=new Audio(src);a.preload='auto';a.volume=0;
+  a.addEventListener('ended',()=>play(true));a.addEventListener('error',()=>{if(M.a===a)setTimeout(()=>play(true),500)});
+  M.a=a;M.started=true;
+  a.play().then(()=>{fadeTo(a,M.vol,1800);if(typeof toast==='function'&&next!=='silent')toast('♪ '+title)}).catch(()=>{M.started=false});
+  if(old)fadeTo(old,0,1200,()=>{old.pause();old.src=''});
+  ui()}
+M.next=()=>{if(!M.on){M.toggle();return}play(true)};
+M.toggle=()=>{M.on=!M.on;save();if(M.on){play(true)}else if(M.a){const a=M.a;fadeTo(a,0,600,()=>a.pause())}ui()};
+M.setVol=v=>{M.vol=v;save();if(M.a&&M.on){clearInterval(M.a._f);M.a.volume=v}ui()};
+function ui(){const t=M.on?(M.a&&M.order.length?TRACKS[M.order[M.i]][0]:'On'):'Off';
+  for(const id of['optMusic','pMusic']){const e=document.getElementById(id);if(e)e.textContent='Music: '+(M.on?'On':'Off')}
+  const n=document.getElementById('pNow');if(n)n.textContent=M.on&&M.a?'Now playing: '+t:'';
+  const v=document.getElementById('pVol');if(v&&+v.value!==Math.round(M.vol*100))v.value=Math.round(M.vol*100)}
+// browsers only allow sound after you click or press a key
+function kick(){if(!M.started&&M.on)play('silent')}
+addEventListener('pointerdown',kick);addEventListener('keydown',e=>{kick();if(e.code==='KeyN'&&!(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)))M.next()});
+document.addEventListener('visibilitychange',()=>{if(!M.a||!M.on)return;if(document.hidden)M.a.pause();else M.a.play().catch(()=>{})});
+function init(){
+  const o=document.getElementById('optMusic');if(o)o.onclick=()=>M.toggle();
+  const p=document.getElementById('pMusic');if(p)p.onclick=()=>M.toggle();
+  const s=document.getElementById('pNext');if(s)s.onclick=()=>M.next();
+  const v=document.getElementById('pVol');if(v)v.oninput=e=>M.setVol(+e.target.value/100);
+  ui()}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();

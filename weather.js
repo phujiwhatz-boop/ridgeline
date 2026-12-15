@@ -26,11 +26,11 @@ function newDay(){const was=WX.kind;WX_DAY++;WX.pick='auto';try{localStorage.set
 function wxLabel(){const k=WXK[WX.kind];return `${k.icon} ${k.name}`}
 function depthCm(){return Math.round(WX.depth*100)}
 function wxUI(){const k=WXK[WX.kind],e=document.getElementById('wxChip');if(e)e.textContent='Weather: '+(WX.pick==='auto'?'today ('+k.name+')':k.name);
-  const f=document.getElementById('forecast');if(f)f.textContent=`${k.icon} ${k.name} · ${k.sub} · ${depthCm()} cm of soft snow off piste`;
+  const f=document.getElementById('forecast');if(f)f.textContent=`${k.icon} ${k.name} · ${k.sub} · ${uDepth(WX.depth)} of soft snow off piste`;
   const p=document.getElementById('pWx');if(p)p.textContent='Weather: '+k.name}
 // snowfall keeps adding powder while you ride
 function updWeather(dt){const k=WXK[WX.kind];WX.t+=dt;if(k.grow)WX.depth=Math.min(k.max,WX.depth+k.grow*dt/60);
-  const h=document.getElementById('wxHud');if(h){const d=world&&state==='ride'?Math.round(P.pow*100):depthCm();h.textContent=`${WXK[WX.kind].icon} ${d} cm`}}
+  const h=document.getElementById('wxHud');if(h){const d=world&&state==='ride'?P.pow:WX.depth;h.textContent=`${WXK[WX.kind].icon} ${uDepth(d)}`}}
 // powder depth under you: deep off piste and on ungroomed runs, a dusting on groomers, wind-loaded in places
 const PN=perlin(141);
 function powderAt(x,z){const g=world&&world.groom?world.groom(x,z):1;let d=WX.depth*lerp(1,.12,clamp(g,0,1));

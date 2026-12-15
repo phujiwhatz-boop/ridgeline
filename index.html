@@ -31,7 +31,10 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 @keyframes zp{0%{transform:translateY(-6px);opacity:.2}100%{transform:none;opacity:1}}
 #miniBox{position:absolute;top:14px;right:16px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 #mini{width:150px;height:150px;border-radius:50%;border:3px solid rgba(255,255,255,.9);box-shadow:0 6px 20px rgba(10,30,60,.3);background:#e8eef6}
-#scoreBox{text-align:right;line-height:1}#wxHud{padding:5px 12px;border-radius:12px;font-weight:700;font-size:15px}#mpTags{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:3}.mptag{position:absolute;left:0;top:0;display:none;padding:3px 9px;border-radius:10px;background:rgba(20,30,45,.72);color:#fff;font:700 14px "Barlow Condensed",sans-serif;white-space:nowrap}
+#scoreBox{text-align:right;line-height:1}#wxHud{padding:5px 12px;border-radius:12px;font-weight:700;font-size:15px}.navtag{position:absolute;left:0;top:0;display:none;padding:3px 9px;border-radius:10px;background:rgba(20,30,45,.6);color:#fff;font:700 13px "Barlow Condensed",sans-serif;white-space:nowrap}.navtag.wp{background:#e0a400;font-size:15px}.navtag.lift{background:rgba(20,30,45,.45)}
+.mfriend{position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;border:2.5px solid #fff;color:#fff;font:800 12px Barlow,sans-serif;display:grid;place-items:center;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.musicRow{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px;color:#4a5462;margin:2px 0 8px}.musicRow input{vertical-align:middle;width:120px}
+#mpTags{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:3}.mptag{position:absolute;left:0;top:0;display:none;padding:3px 9px;border-radius:10px;background:rgba(20,30,45,.72);color:#fff;font:700 14px "Barlow Condensed",sans-serif;white-space:nowrap}
 #mpHud{position:absolute;top:74px;left:16px;padding:5px 12px;border-radius:12px;font-weight:700;font-size:14px}
 #mpBoard{position:absolute;right:16px;top:300px;min-width:210px;padding:10px 14px;border-radius:14px;font-size:15px}#mpBoard h4{margin:0 0 6px;font-size:15px}#mpBoard div{display:flex;justify-content:space-between;gap:14px}
 .mpPanel{width:min(520px,100%)}.mpLbl{display:grid;gap:4px;font-weight:700;margin-bottom:12px}.mpPanel input,.mpPanel select{font:600 16px Barlow,sans-serif;padding:9px 12px;border-radius:12px;border:1.5px solid #c9d1dc;background:#fff}
@@ -77,7 +80,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
   <div id="face"></div>
   <div id="mpHud" class="glass" hidden><span id="mpHudTxt"></span></div>
   <div id="mpBoard" class="glass" hidden></div>
-  <div id="spdBox" class="glass"><span id="modeTag"></span><b id="kmh">0</b><span class="u">km/h</span><div id="gauge"><i></i></div></div>
+  <div id="spdBox" class="glass"><span id="modeTag"></span><b id="kmh">0</b><span class="u" id="spdU">km/h</span><div id="gauge"><i></i></div></div>
   <div id="trickWrap"><div id="trick"></div><div id="combo"><i></i></div></div>
   <div id="manMeter" hidden><span>Manual</span><i></i></div>
   <div id="prompt"></div><div id="toast"></div><div id="crashMsg"></div>
@@ -151,7 +154,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
     <h1>Ridge<i>line</i></h1>
     <p class="lede">A ski bike game. Carve, drift, manual and flip your way down five peaks, then ride the lifts back up.</p>
     <p id="forecast"></p>
-    <p id="ver" style="position:absolute;right:18px;bottom:12px;margin:0;font-size:12px;color:#8a94a2;font-weight:700">v8.2</p>
+    <p id="ver" style="position:absolute;right:18px;bottom:12px;margin:0;font-size:12px;color:#8a94a2;font-weight:700">v8.3</p>
     <div id="loading"><div id="loadBar"></div></div>
     <div class="modes">
       <button class="mode" id="goFixed" disabled><span class="ic" style="background:#2d6fd6">▲</span><span><b>Ridgeline Resort</b><small>Five peaks, a backside basin and three villages: 53 runs with powder bowls, four parks, tree trails, 23 lifts and eight races.</small></span></button>
@@ -161,7 +164,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
     <div class="opts">
       <button class="chip" id="optCam">Camera: <em>First person</em></button>
       <button class="chip" id="optQ">Graphics: <em>High</em></button>
-      <button class="chip" id="wxChip">Weather</button><button class="chip" id="optRaces">Races</button><button class="chip" id="optHelp">Controls</button>
+      <button class="chip" id="wxChip">Weather</button><button class="chip" id="optMusic">Music: On</button><button class="chip" id="optUnits">Units: Metric</button><button class="chip" id="optRaces">Races</button><button class="chip" id="optHelp">Controls</button>
       <span class="chip" style="display:inline-flex;align-items:center;cursor:default" id="chTitle"></span>
     </div>
   </div>
@@ -193,7 +196,9 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
 <section class="scr" id="pause" hidden>
   <div class="panel"><h2>Paused</h2>
     <div class="stack"><button class="btn" id="resume">Resume</button><button class="btn alt" id="pQuitRace" hidden>Quit race</button><button class="btn alt" id="pMap">Trail map and challenges</button><button class="btn alt" id="pLobby">Multiplayer lobby</button><button class="btn alt" id="pRaces">Races</button><button class="btn alt" id="pGarage">Garage</button><button class="btn alt" id="pHelp">Controls</button>
-      <div class="opts" style="justify-content:center"><button class="chip" id="pCam">Camera: <em>First person</em></button><button class="chip" id="pQ">Graphics: <em>High</em></button><button class="chip" id="pWx">Weather</button></div>
+      <div class="opts" style="justify-content:center"><button class="chip" id="pCam">Camera: <em>First person</em></button><button class="chip" id="pQ">Graphics: <em>High</em></button><button class="chip" id="pWx">Weather</button><button class="chip" id="pMusic">Music: On</button><button class="chip" id="pNext">Next song (N)</button><button class="chip" id="pBeacons">Beacons: On</button><button class="chip" id="pMouse">Mouse look: On</button><button class="chip" id="pMiniRot">Minimap: North up</button><button class="chip" id="pUnits">Units: Metric</button></div>
+      <button class="btn alt" id="pClearWp" hidden>Clear waypoint</button>
+      <div class="musicRow"><span id="pNow"></span><label>Volume <input type="range" id="pVol" min="0" max="100" value="55"></label></div>
       <button class="btn alt" id="pNewDay">Start a new day (new weather)</button>
       <button class="btn alt" id="pQuit">Back to title</button></div>
   </div>
@@ -217,14 +222,14 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
       <div><span><kbd>Enter</kbd></span><span>Ride a lift (at the bottom station) or open the garage at the village Tune Shop</span></div>
       <div><span><kbd>M</kbd></span><span>Trail map, teleports and challenges</span></div>
       <div><span><kbd>C</kbd></span><span>First person or chase camera</span></div>
-      <div><span><kbd>R</kbd></span><span>Back up to a safe spot, or restart a race</span></div><div><span><kbd>Backspace</kbd></span><span>Quit the race you are in (or use the pause menu)</span></div>
+      <div><span><kbd>R</kbd></span><span>Back up to a safe spot, or restart a race</span></div><div><span><kbd>N</kbd></span><span>Next song</span></div><div><span><kbd>Backspace</kbd></span><span>Quit the race you are in (or use the pause menu)</span></div>
     </div>
     <div style="margin-top:16px"><button class="btn" id="helpClose">Got it</button></div>
   </div>
 </section>
 <section id="map" hidden>
   <div id="mapIcons"></div>
-  <div id="mapTop" class="glass"><b>Ridgeline Resort</b><span>Drag to turn · right-drag or Shift-drag to move · scroll to zoom · click an icon to travel</span></div>
+  <div id="mapTop" class="glass"><b>Ridgeline Resort</b><span>Drag to turn · Shift-drag to move · scroll to zoom · click an icon to travel · right-click anywhere to set a waypoint</span><button class="chip" id="mapClearWp" hidden>Clear waypoint</button></div>
   <div id="mapSide" class="panel">
     <h2>Challenges <span id="chCount" style="font-size:18px;color:var(--mut)"></span></h2>
     <ul id="chList"></ul>
@@ -248,7 +253,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
 </section>
 <section class="scr" id="over" hidden>
   <div class="panel"><h2 id="oWhy">Wiped out</h2>
-    <div class="stats"><div><b id="oDist">0</b>metres</div><div><b id="oTop">0</b>top km/h</div><div><b id="oAir">0</b>best air (s)</div></div>
+    <div class="stats"><div><b id="oDist">0</b><span id="oDistU">metres</span></div><div><b id="oTop">0</b><span id="oTopU">top km/h</span></div><div><b id="oAir">0</b>best air (s)</div></div>
     <div class="stats" style="grid-template-columns:1fr 1fr"><div><b id="oScore">0</b>score</div><div><b id="oBest">0</b>best</div></div>
     <div class="stack"><button class="btn" id="again">Ride again</button><button class="btn alt" id="oQuit">Back to title</button></div>
   </div>
@@ -274,18 +279,20 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
 </style>
 <div id="touch"><div><button data-k="left">◀</button><button data-k="right">▶</button></div><div><button data-k="drift">Drift</button><button data-k="manual">Manual</button><button data-k="brake">Stop</button><button data-k="tuck">Push</button><button data-k="jump">Jump</button></div></div>
 
-<script src="lib/three.min.js?v=8.2"></script>
-<script src="core.js?v=8.2"></script>
-<script src="weather.js?v=8.2"></script>
-<script src="models.js?v=8.2"></script>
-<script src="bike.js?v=8.2"></script>
-<script src="world_fixed.js?v=8.2"></script>
-<script src="world.js?v=8.2"></script>
-<script src="map3d.js?v=8.2"></script>
-<script src="garage.js?v=8.2"></script>
-<script src="races.js?v=8.2"></script>
-<script src="game.js?v=8.2"></script>
-<script src="lib/peerjs.min.js?v=8.2"></script>
-<script src="mp.js?v=8.2"></script>
+<script src="lib/three.min.js?v=8.3"></script>
+<script src="core.js?v=8.3"></script>
+<script src="weather.js?v=8.3"></script>
+<script src="models.js?v=8.3"></script>
+<script src="bike.js?v=8.3"></script>
+<script src="world_fixed.js?v=8.3"></script>
+<script src="world.js?v=8.3"></script>
+<script src="map3d.js?v=8.3"></script>
+<script src="garage.js?v=8.3"></script>
+<script src="races.js?v=8.3"></script>
+<script src="game.js?v=8.3"></script>
+<script src="lib/peerjs.min.js?v=8.3"></script>
+<script src="nav.js?v=8.3"></script>
+<script src="mp.js?v=8.3"></script>
+<script src="music.js?v=8.3"></script>
 </body>
 </html>

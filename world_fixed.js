@@ -51,23 +51,23 @@ const LIFTS=[
   {id:7,name:'Village Carpet',type:'carpet',B:V3(-380,0,2215),T:V3(-382,0,2085)},
   {id:8,name:'Midway T-Bar',type:'tbar',B:V3(320,0,1570),T:V3(300,0,1000)},
   {id:9,name:'Hollow Lower Double',type:'chair2',B:V3(-880,0,2150),T:V3(-900,0,1250)},
-  {id:10,name:'Eastgate Gondola',type:'gondola',B:V3(2850,0,2230),T:V3(2900,0,1150)},
+  {id:10,name:'Eastgate Gondola',type:'gondola',B:V3(2850,0,2230),T:V3(2965,0,1045)},
   {id:11,name:'Glacier Express',type:'chair6',B:V3(2900,0,1100),T:V3(2700,0,-250)},
   {id:12,name:'Powder Bowl Quad',type:'chair4',B:V3(2980,0,660),T:V3(3050,0,-230)},
   {id:13,name:'Eagle Double',type:'chair2',B:V3(3600,0,1560),T:V3(3800,0,720)},
   {id:14,name:'Traverse Quad',type:'chair4',B:V3(1700,0,1650),T:V3(2150,0,350)},
   {id:15,name:'Cedar Quad',type:'chair4',B:V3(-2650,0,2120),T:V3(-2720,0,760)},
   {id:16,name:'Pine Double',type:'chair2',B:V3(-3100,0,1960),T:V3(-3150,0,1110)},
-  {id:17,name:'Eastgate Carpet',type:'carpet',B:V3(2700,0,2290),T:V3(2700,0,2165)},
+  {id:17,name:'Eastgate Carpet',type:'carpet',B:V3(2620,0,2395),T:V3(2620,0,2275)},
   {id:18,name:'Bowl Platter',type:'tbar',B:V3(3300,0,720),T:V3(3385,0,235)},
   {id:19,name:'Lakeside Gondola',type:'gondola',B:V3(290,0,2285),T:V3(2640,0,2260),both:true,link:'Eastgate'},
-  {id:20,name:'Cedar Gondola',type:'gondola',B:V3(-460,0,2330),T:V3(-2520,0,2210),both:true,link:'Cedar Hollow'},
+  {id:20,name:'Cedar Gondola',type:'gondola',B:V3(-310,0,2290),T:V3(-2520,0,2210),both:true,link:'Cedar Hollow'},
   {id:21,name:'Backside Double',type:'chair2',B:V3(-2660,0,-340),T:V3(-2770,0,620)},
   {id:22,name:'Pine Return Tow',type:'tbar',B:V3(-3050,0,2010),T:V3(-2610,0,2265)},
 ];
 for(const L of LIFTS)L.exit={x:L.T.x,z:L.T.z,yaw:0};
 const SHOP={x:20,z:2365};
-const LIFT_SPD={gondola:26,chair6:24,chair4:20,chair2:16,tbar:11,carpet:3};
+const LIFT_SPD={gondola:26,chair6:24,chair4:20,chair2:16,tbar:11,carpet:4.5};
 const GLADE={x0:450,x1:760,z0:300,z1:1100};
 const BOUNDARY=[[-3330,1100],[-3330,-480],[-2250,-480],[-2100,350],[-1700,-250],[-900,-350],[-520,-1180],[520,-1180],[900,-720],[1500,-620],[2150,-450],[2550,-420],[2800,-470],[3300,-420],[3650,-150],[4050,450],[4250,1150],[4200,2050],[3600,2450],[2400,2480],[1450,2460],[800,2560],[-800,2560],[-1560,2420],[-2300,2420],[-3300,2330]];
 const VILLAGES=[{name:'Ridgeline Village',x:0,z:2330,hw:330,hd:110},{name:'Eastgate',x:2760,z:2320,hw:200,hd:85},{name:'Cedar Hollow',x:-2560,z:2280,hw:170,hd:80}];
@@ -220,7 +220,7 @@ class FixedWorld{
     {const s=makeSign('Old Growth','black','Gladed trees');const x=(GLADE.x0+GLADE.x1)/2,z=GLADE.z0+15;s.position.set(x,H(x,z),z);s.rotation.y=Math.PI;G.add(s)}
     const PRr={gondola:42,chair6:40,chair4:36,chair2:28,tbar:26,carpet:9};
     for(const L of LIFTS){if(L.type==='carpet')continue;let best=null,bd=1e9;
-      const hT=this.Hbase(L.T.x,L.T.z);for(const id in this.paths){const pa=this.paths[id];for(let i=0;i<Math.min(pa.n,30);i++){const d=Math.hypot(pa.xs[i]-L.T.x,pa.zs[i]-L.T.z),rise=(()=>{let m=-1e9;for(let t=.15;t<=1;t+=.085)m=Math.max(m,this.Hbase(L.T.x+(pa.xs[i]-L.T.x)*t,L.T.z+(pa.zs[i]-L.T.z)*t)-hT);return m})(),sc=d+Math.max(0,rise+1)*40;if(sc<bd&&d>PRr[L.type]*.6&&d<320){bd=sc;best=[pa.xs[i],pa.zs[i]]}}}
+      const hT=this.Hbase(L.T.x,L.T.z);for(const id in this.paths){const pa=this.paths[id];for(let i=0;i<Math.min(pa.n,30);i++){const d=Math.hypot(pa.xs[i]-L.T.x,pa.zs[i]-L.T.z),rise=(()=>{let m=-1e9;for(let t=.15;t<=1;t+=.085)m=Math.max(m,this.Hbase(L.T.x+(pa.xs[i]-L.T.x)*t,L.T.z+(pa.zs[i]-L.T.z)*t)-hT);return m})(),sc=d+Math.max(0,rise+1)*40+({green:0,blue:20,black:110,double:220,park:60}[RUNI[+id].diff]||0)+(RUNI[+id].kind==='powder'?80:0);if(sc<bd&&d>PRr[L.type]*.6&&d<320){bd=sc;best=[pa.xs[i],pa.zs[i]]}}}
       if(best&&!L.both){const dx=best[0]-L.T.x,dz=best[1]-L.T.z,l=Math.hypot(dx,dz),o=Math.max(14,Math.min(PRr[L.type]-8,l*.6));L.exit={x:L.T.x+dx/l*o,z:L.T.z+dz/l*o,yaw:Math.atan2(dx,dz)}}
       else if(L.both||!best){const dx=L.T.x-L.B.x,dz=L.T.z-L.B.z,l=Math.hypot(dx,dz);L.exit={x:L.T.x+dx/l*18,z:L.T.z+dz/l*18,yaw:Math.atan2(dx,dz)}}
       if(L.both){const dx=L.B.x-L.T.x,dz=L.B.z-L.T.z,l=Math.hypot(dx,dz);L.exitB={x:L.B.x+dx/l*18,z:L.B.z+dz/l*18,yaw:Math.atan2(dx,dz)}}}
@@ -258,8 +258,12 @@ class FixedWorld{
     const type=L.type,surf=type==='tbar'||type==='carpet';
     const NS=Math.max(4,Math.ceil(len/10)),ter=[];for(let i=0;i<=NS;i++){const t=i/NS;ter.push(this.Hbase(B.x+(T.x-B.x)*t,B.z+(T.z-B.z)*t))}
     if(type==='carpet'){
-      const g=new THREE.BoxGeometry(1.2,.12,1),belt=M(0x2b2e33,.9),pts=[];
-      for(let i=0;i<NS;i++){const t=(i+.5)/NS,x=B.x+(T.x-B.x)*t,z=B.z+(T.z-B.z)*t,m=new THREE.Mesh(g,belt);m.position.set(x,(ter[i]+ter[i+1])/2+.06,z);m.scale.z=len/NS+.05;m.rotation.y=yaw;m.rotateX(Math.atan2(ter[i+1]-ter[i],len/NS));G.add(m)}
+      const g=new THREE.BoxGeometry(1.3,.16,1),belt=M(0x2b2e33,.9),rail=M(0xffc21a,.6),rg=new THREE.BoxGeometry(.12,.35,1);
+      for(let i=0;i<NS;i++){const t=(i+.5)/NS,x=B.x+(T.x-B.x)*t,z=B.z+(T.z-B.z)*t,y=(ter[i]+ter[i+1])/2+.14,pitch=-Math.atan2(ter[i+1]-ter[i],len/NS);
+        const m=new THREE.Mesh(g,belt);m.position.set(x,y,z);m.scale.z=len/NS+.05;m.rotation.set(0,yaw,0);m.rotateX(pitch);m.receiveShadow=true;G.add(m);
+        for(const s of[-1,1]){const r=new THREE.Mesh(rg,rail);r.position.set(x+perp.x*s*.75,y+.12,z+perp.z*s*.75);r.scale.z=len/NS+.05;r.rotation.set(0,yaw,0);r.rotateX(pitch);G.add(r)}}
+      {const roof=new THREE.Mesh(new THREE.BoxGeometry(2.6,.15,4),rail);roof.position.set(B.x+dir.x*2,ter[0]+2.6,B.z+dir.z*2);roof.rotation.y=yaw;G.add(roof);
+        for(const s of[-1,1])for(const e of[0,4]){const p=new THREE.Mesh(new THREE.BoxGeometry(.12,2.6,.12),M(0x6b4a33,.9));p.position.set(B.x+dir.x*e+perp.x*s*1.2,ter[0]+1.3,B.z+dir.z*e+perp.z*s*1.2);G.add(p)}}
       const s=makeSign(L.name,'none','Magic carpet · press Enter');s.position.set(B.x+perp.x*4,this.Hbase(B.x+perp.x*4,B.z+perp.z*4),B.z+perp.z*4);s.rotation.y=yaw+Math.PI;G.add(s);
       return{...L,dir,perp,len,up:[],dn:[],cumUp:[0],cumDn:[0],chairs:null,n:0,yaw,ter,NS,surf:true};
     }

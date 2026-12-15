@@ -3,7 +3,7 @@
 // Peer-to-peer over WebRTC (PeerJS). The host's browser is the hub: everyone sends their state to the host,
 // the host sends everyone's state back. No game server needed; PeerJS's free broker only introduces the browsers.
 (function(){
-const PFX='ridgeline-skibike-v1-',MP_VER='8.2';
+const PFX='ridgeline-skibike-v1-',MP_VER='8.3';
 const MAXP=8,SEND_HZ=15,INTERP=.12;
 const Q=new URLSearchParams(location.search);
 // for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
@@ -33,7 +33,7 @@ function myState(){
   riderQuat(rq);const c=poseParams(),y=P.p.y-(P.onGround?P.sink*.9:0);
   return[+P.p.x.toFixed(2),+y.toFixed(2),+P.p.z.toFixed(2),+rq.x.toFixed(3),+rq.y.toFixed(3),+rq.z.toFixed(3),+rq.w.toFixed(3),
     +c.steer.toFixed(2),+c.whip.toFixed(2),+c.crouch.toFixed(2),+c.lean.toFixed(2),+(c.man||0).toFixed(2),
-    state==='lift'?2:state==='crash'?3:1,Math.round(P.v.length()*3.6),RACE&&RACE.run?1:0]}
+    state==='lift'?2:state==='crash'?3:1,Math.round(P.v.length()*3.6),RACE&&RACE.run?1:0,state==='lift'&&curLift?curLift.id:-1,state==='lift'?+liftS.toFixed(1):0,liftRev?1:0,+seatOff.toFixed(2)]}
 
 // ---------- networking ----------
 function newPeer(id){return new Promise((res,rej)=>{const p=id?new Peer(id,PEER_OPTS):new Peer(PEER_OPTS);let done=false;
@@ -76,7 +76,7 @@ async function joinGame(){
   conn.on('data',m=>clientHandle(m));
   conn.on('close',()=>{if(MP.active){toast('The host closed the lobby');leave(true);status('The host closed the lobby.')}});
   conn.on('error',e=>{if(!opened)fail('Connection error: '+(e&&e.type||e))});
-  setTimeout(()=>{if(!opened)fail(!ice?'Found lobby '+code+' but the host\'s game never answered. The host is probably playing inside Claude (the artifact), which blocks connections. The host needs to open the game from your website link (GitHub Pages) and host from there.':ice?'Found the lobby but the connection timed out (stuck at "'+ice+'"). One of your networks probably blocks player-to-player connections. Try a phone hotspot or home wifi.':'Could not reach lobby '+code+'. Check the code, and that the host still has the game open.')},30000);
+  setTimeout(()=>{if(!opened)fail(!ice?'Found lobby '+code+' but could not start a connection to the host. Something is blocking it: a VPN (like Opera\'s built-in VPN), Opera\'s WebRTC privacy setting, a firewall, or the network (school wifi). Try Chrome on both sides, or a phone hotspot.':ice?'Found the lobby but the connection timed out (stuck at "'+ice+'"). One of your networks probably blocks player-to-player connections. Try a phone hotspot or home wifi.':'Could not reach lobby '+code+'. Check the code, and that the host still has the game open.')},30000);
 }
 function netMsg(e){const t=e&&e.type;if(t==='browser-incompatible')return'This browser cannot do peer-to-peer connections.';
   if(t==='network'||t==='server-error'||t==='socket-error'||(e&&e.message==='timeout'))return'Could not reach the lobby service (0.peerjs.com). Check your internet, or the network may block it.';return'Connection problem: '+(t||e)}
@@ -110,7 +110,7 @@ function clientHandle(m){
   if(m.t==='welcome'){MP.me=m.id;MP.clockOff=m.hostNow-performance.now()+(performance.now()-m.echo)/2;applyLobby(m);status('');renderLobby();addChat(null,'You joined lobby '+MP.code)}
   else if(m.t==='lobby')applyLobby(m);
   else if(m.t==='snap'){const now=performance.now();for(const id in m.p){if(id===MP.me)continue;const pl=MP.players[id];if(pl){pl.st=m.p[id];pl.stT=now}}
-    if(m.wx&&MP.lobby.weather!=null)WX.depth=m.wx}
+    if(m.wk&&m.wk!==WX.kind&&WXK[m.wk]){setWeather(m.wk);toast('Weather from the host: '+WXK[m.wk].name)}if(m.wx!=null)WX.depth=m.wx}
   else if(m.t==='start'){MP.lobby=m.lobby;beginRound(m.lobby,m.at-MP.clockOff)}
   else if(m.t==='results'){MP.results=m.results;renderBoard()}
   else if(m.t==='chat'){addChat(m.from,m.txt)}
@@ -143,11 +143,16 @@ MP.raceFinished=(raceId,t,medal,missed)=>{if(!MP.active||MP.raceRound<0||MP.lobb
   const e=$('rdTimes');if(e)e.textContent+=' · Lobby standings are on the right'};
 
 // ---------- remote riders ----------
-function dropModel(id){const r=MP.remotes.get(id);if(!r)return;scene.remove(r.model.root);r.tag.remove();MP.remotes.delete(id)}
+function dropModel(id){const r=MP.remotes.get(id);if(!r)return;scene.remove(r.model.root);r.tag.remove();if(r.line){scene.remove(r.line);r.line.geometry.dispose()}NAV.drop('pb'+id);MP.remotes.delete(id)}
 function ensureModel(id,pl){let r=MP.remotes.get(id);if(r)return r;
   const model=withBuild(pl.build,()=>makeBike());model.root.traverse(o=>{if(o.isMesh)o.castShadow=true});scene.add(model.root);
   const tag=document.createElement('div');tag.className='mptag';$('mpTags').append(tag);
-  r={model,tag,buf:[],shown:false};MP.remotes.set(id,r);return r}
+  const TN=700,geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(TN*3),3));geo.setDrawRange(0,0);
+  const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:new THREE.Color(MP.colorOf(id)),transparent:true,opacity:.85}));line.frustumCulled=false;scene.add(line);
+  r={model,tag,buf:[],shown:false,trail:[],line,tT:0};MP.remotes.set(id,r);return r}
+function addTrail(r,s){const t=r.trail,last=t[t.length-1];if(s[12]===2){return}if(last&&Math.hypot(last[0]-s[0],last[2]-s[2])<3)return;
+  if(last&&Math.hypot(last[0]-s[0],last[2]-s[2])>60)t.length=0;t.push([s[0],s[1]+.25,s[2]]);if(t.length>700)t.shift();
+  const a=r.line.geometry.attributes.position;t.forEach((p,i)=>a.setXYZ(i,p[0],p[1],p[2]));a.needsUpdate=true;r.line.geometry.setDrawRange(0,t.length)}
 const qa=new THREE.Quaternion(),qb=new THREE.Quaternion(),pv=V3();
 function updRemotes(){const now=performance.now(),rt=now-INTERP*1000;
   for(const id in MP.players){if(id===MP.me)continue;const pl=MP.players[id];if(!pl.st)continue;const r=ensureModel(id,pl);
@@ -159,21 +164,22 @@ function updRemotes(){const now=performance.now(),rt=now-INTERP*1000;
     qa.set(a[3],a[4],a[5],a[6]);qb.set(s[3],s[4],s[5],s[6]);qa.slerp(qb,big?1:Math.min(1,u));
     const M=r.model;M.root.position.copy(pv);M.root.quaternion.copy(qa);M.root.visible=s[12]!==2||true;
     poseBike(M,{cf:M.restF,cr:M.restR,frameY:0,framePitch:0,steer:s[7],whip:s[8],crouch:s[9],lean:s[10],absorb:0,skiF:0,skiR:0});M.tiltG.rotation.x=s[11]||0;
-    if(s[12]===2)M.root.position.y+=1.2; // sitting up on the chair
+    if(s[12]===2){M.root.position.y-=.45;poseBike(M,{cf:M.restF,cr:M.restR,frameY:0,framePitch:0,steer:0,whip:0,crouch:.9,lean:0,absorb:.25,skiF:0,skiR:0})} // sitting on the chair
     // name tag
     const d=camera.position.distanceTo(pv);tmp.copy(pv);tmp.y+=2.5;tmp.project(camera);
     const vis=tmp.z<1&&d<900&&now-pl.stT<5000&&(state==='ride'||state==='crash'||state==='lift'||state==='raceDone');
     if(vis){r.tag.style.display='block';r.tag.style.transform=`translate(${(tmp.x*.5+.5)*innerWidth}px,${(-tmp.y*.5+.5)*innerHeight}px) translate(-50%,-100%)`;
-      r.tag.textContent=pl.name+(d>60?' · '+Math.round(d)+' m':'')+(s[12]===3?' 💥':s[14]?' ⏱':'');r.tag.style.opacity=d>400?.65:1}
+      r.tag.textContent=pl.name+(d>60?' · '+uDist(d):'')+(s[12]===3?' 💥':s[14]?' ⏱':'');r.tag.style.opacity=d>400?.65:1}
     else r.tag.style.display='none';
-    M.root.visible=now-pl.stT<5000}
+    M.root.visible=now-pl.stT<5000;addTrail(r,s);r.tag.style.background=MP.colorOf(id);
+    NAV.beam('pb'+id,MP.colorOf(id),pv.x,pv.y,pv.z,NAV.on&&M.root.visible&&d>80&&(state==='ride'||state==='crash'||state==='lift'))}
   for(const[id]of MP.remotes)if(!MP.players[id])dropModel(id)}
 
 // ---------- tick ----------
 MP.tick=dt=>{if(!MP.active)return;
   MP.sendT+=dt;if(MP.sendT>=1/SEND_HZ){MP.sendT=0;const s=myState();
     if(MP.host){if(s){MP.players.host.st=s;MP.players.host.stT=performance.now()}
-      const p={};for(const id in MP.players)if(MP.players[id].st)p[id]=MP.players[id].st;sendAll({t:'snap',p,wx:+WX.depth.toFixed(3)})}
+      const p={};for(const id in MP.players)if(MP.players[id].st)p[id]=MP.players[id].st;sendAll({t:'snap',p,wx:+WX.depth.toFixed(3),wk:WX.kind})}
     else if(s)toHost({t:'st',s})}
   MP.pingT=(MP.pingT||0)+dt;if(!MP.host&&MP.pingT>4){MP.pingT=0;toHost({t:'ping',now:performance.now()})}
   // the host drops riders that went silent
@@ -181,10 +187,14 @@ MP.tick=dt=>{if(!MP.active)return;
   updRemotes();
   $('mpHud').hidden=!(state==='ride'||state==='crash'||state==='lift');
   $('mpHudTxt').textContent=`Lobby ${MP.code} · ${Object.keys(MP.players).length} riding`};
-MP.drawMini=(x,k,sx,sz,S)=>{if(!MP.active)return;x.font='700 13px Barlow, sans-serif';x.textAlign='center';
+MP.colorOf=id=>{const ids=Object.keys(MP.players).sort();return NAV.colors[Math.max(0,ids.indexOf(id))%NAV.colors.length]};
+MP.drawMini=(x,k,sx,sz,S)=>{if(!MP.active)return;
+  for(const[id,r]of MP.remotes){if(!r.trail||r.trail.length<2)continue;x.strokeStyle=MP.colorOf(id);x.globalAlpha=.8;x.lineWidth=2.5;x.beginPath();r.trail.forEach((p,i)=>{const a=((p[0]-FX.x0)/MAPS*2-sx)*k,b=((p[2]-FX.z0)/MAPS*2-sz)*k;i?x.lineTo(a,b):x.moveTo(a,b)});x.stroke();x.globalAlpha=1}x.font='700 13px Barlow, sans-serif';x.textAlign='center';
   for(const id in MP.players){if(id===MP.me)continue;const s=MP.players[id].st;if(!s)continue;const a=((s[0]-FX.x0)/MAPS*2-sx)*k,b=((s[2]-FX.z0)/MAPS*2-sz)*k;
-    const ca=clamp(a,8,S-8),cb=clamp(b,8,S-8);x.fillStyle='#1fa0ff';x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.arc(ca,cb,7,0,TAU);x.fill();x.stroke();
+    const ca=clamp(a,8,S-8),cb=clamp(b,8,S-8);x.fillStyle=MP.colorOf(id);x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.arc(ca,cb,7,0,TAU);x.fill();x.stroke();
     x.fillStyle='#fff';x.fillText((MP.players[id].name||'?')[0].toUpperCase(),ca,cb+4.5)}};
+MP.onBoard=L=>{if(!MP.active)return;for(const id in MP.players){if(id===MP.me)continue;const s=MP.players[id].st;if(!s||s[15]!==L.id||s[17]!==(liftRev?1:0))continue;
+    const ls=s[16];if(ls>=0&&ls<45){liftS=ls;seatOff=(s[18]||0)>=0?-.75:.75;toast('Riding up with '+MP.players[id].name);return}}};
 MP.onBuildChanged=()=>{if(!MP.active)return;const b=myBuild();if(MP.host){MP.players.host.build=b;sendAll(lobbyMsg())}else toHost({t:'build',build:b});renderLobby()};
 
 // ---------- lobby UI ----------

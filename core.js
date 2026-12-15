@@ -170,3 +170,11 @@ function snowColor(groom,slope,curv,out,o){
   r=lerp(r,.2,rock);g=lerp(g,.21,rock);b=lerp(b,.24,rock);
   out[o]=r;out[o+1]=g;out[o+2]=b;
 }
+
+// ---------- units: metric or imperial, switchable in the menus ----------
+const UNITS={imp:false};try{UNITS.imp=localStorage.getItem('rl2-units')==='imp'}catch(e){}
+function uSpd(ms){return Math.round(UNITS.imp?ms*2.23694:ms*3.6)}
+function uSpdL(){return UNITS.imp?'mph':'km/h'}
+function uDist(m){if(UNITS.imp){const ft=m*3.28084;return ft>=1320?(m/1609.34).toFixed(1)+' mi':Math.round(ft/10)*10+' ft'}return m>=1000?(m/1000).toFixed(1)+' km':Math.round(m)+' m'}
+function uDepth(m){return UNITS.imp?Math.round(m*39.37)+' in':Math.round(m*100)+' cm'}
+function uKmh(kmh){return UNITS.imp?Math.round(kmh*.621371)+' mph':kmh+' km/h'}

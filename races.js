@@ -42,7 +42,7 @@ function openRaces(from){
     const card=document.createElement('button');card.className='rcard';
     const ic=document.createElement('canvas');ic.width=ic.height=40;diffIcon(ic.getContext('2d'),run.diff,20,20,22);
     const tx=document.createElement('div');const n=document.createElement('b');n.textContent=R.name;const d=document.createElement('span');
-    d.textContent=`${R.blurb} ${{slalom:'Slalom',gs:'Giant slalom',gs2:'Super-G',dh:'Downhill',tt:'Time trial'}[R.type]} · ${Math.round(G.len)} m · Gold ${fmtT(m.gold)}`;tx.append(n,d);
+    d.textContent=`${R.blurb} ${{slalom:'Slalom',gs:'Giant slalom',gs2:'Super-G',dh:'Downhill',tt:'Time trial'}[R.type]} · ${uDist(G.len)} · Gold ${fmtT(m.gold)}`;tx.append(n,d);
     const md=document.createElement('em');md.textContent=b?fmtT(b.t)+(b.medal?' · '+b.medal:''):'Not raced';if(b&&b.medal)md.className=b.medal.toLowerCase();
     card.append(ic,tx,md);card.onclick=()=>startRace(R);L.append(card)});
 }
