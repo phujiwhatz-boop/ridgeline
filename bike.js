@@ -22,6 +22,18 @@ const PARTS={
     {id:'pow',name:'Powder 130',desc:'Fat and floaty. Surf deep snow, skate on ice.',len:1.08,width:.2,grip:.85,float:1.4,turn:.92,spin:.95,pop:.95},
     {id:'park',name:'Park 90',desc:'Short twin tips. Quick spins and pop, twitchy at speed.',len:.9,width:.14,grip:.95,float:.95,turn:1.12,spin:1.15,pop:1.15},
   ],
+  alpine:[
+    {id:'groom',name:'Carver 165',desc:'Narrow race-cut carvers. Rail groomers, sink in powder.',len:1.65,width:.07,grip:1.18,float:.7,turn:1.1,spin:.95,pop:.95},
+    {id:'all',name:'All-Mountain 178',desc:'Does everything well.',len:1.78,width:.09,grip:1.02,float:1,turn:1,spin:1,pop:1},
+    {id:'pow',name:'Powder 186',desc:'Fat rockered skis. Float and surf deep snow, slide on ice.',len:1.86,width:.115,grip:.86,float:1.5,turn:.94,spin:.95,pop:.97},
+    {id:'park',name:'Park Twin 170',desc:'Twin tips for spins, pop and landing switch.',len:1.7,width:.085,grip:.95,float:.95,turn:1.12,spin:1.2,pop:1.18},
+  ],
+  board:[
+    {id:'all',name:'Freeride 156',desc:'Directional all-mountain board.',len:1.56,width:.26,grip:1,float:1.15,turn:1,spin:1.15,pop:1.1},
+    {id:'groom',name:'Carve 162',desc:'Stiff and long. Lays down deep carves at speed.',len:1.62,width:.25,grip:1.15,float:1,turn:.95,spin:1,pop:1},
+    {id:'pow',name:'Swallowtail 158',desc:'Powder surfer. Nose stays up in the deep stuff.',len:1.58,width:.3,grip:.9,float:1.7,turn:.95,spin:1.05,pop:1},
+    {id:'park',name:'Park 148',desc:'Soft, short and spinny.',len:1.48,width:.25,grip:.92,float:1.05,turn:1.12,spin:1.3,pop:1.22},
+  ],
   bars:[
     {id:'riser',name:'Riser 760',desc:'Wide bars, calm steering.',width:.38,turn:.96,stab:.05},
     {id:'bmx',name:'BMX 700',desc:'TNGNT-style BMX bars. Quick and direct.',width:.35,turn:1.06,stab:-.03},
@@ -45,6 +57,8 @@ const OUTFITS=[
 const VEHICLES=[
   {id:'bike',name:'Ski bike',desc:'TNGNT-style ski bike with front and rear suspension. Fast, stable, eats bumps.'},
   {id:'scoot',name:'Snow scooter',desc:'Eretic-style snowscoot: a stunt scooter on two short skis. Light, quick, barspins and tailwhips. No suspension.'},
+  {id:'ski',name:'Skis',desc:'Classic two-plank skiing. Skate to push off, carve hard, plant your poles. Pick skis for the snow.'},
+  {id:'board',name:'Snowboard',desc:'Sideways stance, big float in powder, buttery spins. Slow to push on the flats.'},
   {id:'skate',name:'Snowskate',desc:'Bi-level snowskate, no bindings. Ollies and shove-its, sketchy at speed.'},
 ];
 let BUILD={vehicle:'bike',frame:'carve',fork:'coil120',shock:'coil',skis:'all',bars:'bmx',livery:'ember',outfit:'navy',frameCol:null,accentCol:null};
@@ -52,21 +66,48 @@ try{Object.assign(BUILD,JSON.parse(localStorage.getItem('rl2-build')||'{}'))}cat
 const part=(k)=>PARTS[k].find(p=>p.id===BUILD[k])||PARTS[k][0];
 function saveBuild(){try{localStorage.setItem('rl2-build',JSON.stringify(BUILD))}catch(e){}}
 // physics-facing stats
+function gear(slot){const v=BUILD.vehicle||'bike',list=slot==='board'?PARTS.board:v==='ski'?PARTS.alpine:PARTS.skis,id=slot==='board'?(BUILD.board||'all'):BUILD.skis;return list.find(p=>p.id===id)||list[1]||list[0]}
 function bikeStats(){
   const VK=BUILD.vehicle||'bike';
+  if(VK==='ski'){const s=gear('skis');return{kind:'ski',rearT:.1,frontT:.1,kF:1.1,dF:1.1,kR:1.1,dR:1.1,grip:1.06*s.grip,float:.95*s.float,turn:1.14*s.turn,spin:1.12*s.spin,pop:1.02*s.pop,stab:.04+(s.len-1.75)*.4,drag:.995,absorb:.6,skiLen:s.len,skiW:s.width,dc:false,hard:false,push:1.35}}
+  if(VK==='board'){const s=gear('board');return{kind:'board',rearT:.07,frontT:.07,kF:1.1,dF:1.1,kR:1.1,dR:1.1,grip:.98*s.grip,float:1.1*s.float,turn:1.02*s.turn,spin:1.2*s.spin,pop:1.1*s.pop,stab:.02+(s.len-1.55)*.3,drag:.99,absorb:.45,skiLen:s.len,skiW:s.width,dc:false,hard:false,push:.5}}
   if(VK==='skate')return{kind:'skate',rearT:0,frontT:0,kF:1,dF:1,kR:1,dR:1,grip:.8,float:.85,turn:1.18,spin:1.28,pop:1.22,stab:-.12,drag:.965,absorb:0,skiLen:1,skiW:.22,dc:false,hard:true,wobble:23};
-  if(VK==='scoot')return{kind:'scoot',rearT:0,frontT:.03,kF:1.4,dF:1,kR:1,dR:1,grip:.95,float:1.15,turn:1.12,spin:1.25,pop:1.12,stab:-.06,drag:.985,absorb:.1,skiLen:.8,skiW:.15,dc:false,hard:true};
+  if(VK==='scoot'){const s=part('skis');return{kind:'scoot',rearT:0,frontT:.03,kF:1.4,dF:1,kR:1,dR:1,grip:.95*s.grip,float:1.15*s.float,turn:1.12*s.turn,spin:1.25*s.spin,pop:1.12*s.pop,stab:-.06+(s.len-1)*.3,drag:.985,absorb:.1,skiLen:.8*s.len,skiW:s.width,dc:false,hard:true}}
   const f=part('frame'),fk=part('fork'),sh=part('shock'),sk=part('skis'),b=part('bars');
   const weight=f.weight+fk.weight+(f.rear?sh.weight:0);
   return{kind:'bike',rearT:f.rear,frontT:fk.travel,kF:fk.k,dF:fk.damp,kR:sh.k,dR:sh.damp,grip:sk.grip,float:sk.float,turn:sk.turn*b.turn,spin:f.spin*sk.spin*(1-weight*.01),pop:sk.pop,
     stab:f.stab+b.stab+(sk.len-1)*.5,drag:1-weight*.006,absorb:(fk.travel+f.rear)/.24,skiLen:sk.len,skiW:sk.width,dc:!!fk.dc,hard:!f.rear};
 }
-function statBars(){const s=bikeStats();if(s.kind!=='bike'){s.absorb=s.kind==='scoot'?.3:.05}return[['Speed',.5+(s.drag-1)*8+s.stab*.6],['Carving grip',s.grip*.62],['Powder float',s.float*.55],['Bump absorption',s.absorb*.55],['Spin and pop',(s.spin*s.pop-.6)*1.25],['Stability',.5+s.stab*2.5]].map(([n,v])=>[n,clamp(v,.05,1)])}
+function statBars(){const s=bikeStats();if(s.kind!=='bike'){s.absorb={scoot:.3,skate:.05,ski:.75,board:.6}[s.kind]}return[['Speed',.5+(s.drag-1)*8+s.stab*.6],['Carving grip',s.grip*.62],['Powder float',s.float*.55],['Bump absorption',s.absorb*.55],['Spin and pop',(s.spin*s.pop-.6)*1.25],['Stability',.5+s.stab*2.5]].map(([n,v])=>[n,clamp(v,.05,1)])}
 
+// ---------- skier pose: facing forward, knees and ankles flexed, poles back ----------
+function poseSki(B,c){
+  B.frameG.position.copy(B.BAR).negate();B.frameG.position.y+=c.frameY||0;B.whipG.rotation.set(0,0,0);B.frameG.rotation.set(c.framePitch||0,0,0);
+  if(c.whip)B.whipG.rotation.y=c.whip*.9; // daffy-style tail kick
+  const ln=c.lean||0;for(const g of B.skiPair){g.rotation.set(0,(c.steer||0)*-.25,-ln*.55)}
+  B.deck.position.x=ln*.06;
+  B.inner.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(B.inner.matrixWorld).invert();B.deck.updateMatrixWorld(true);const toB=v=>v.applyMatrix4(B.deck.matrixWorld).applyMatrix4(inv);
+  const fL=toB(_v[2].copy(B.pegs[0])),fR=toB(_v[3].copy(B.pegs[1])),mid=_v[6].copy(fL).add(fR).multiplyScalar(.5);
+  const R=B.R,cr=c.crouch||0,ab=c.absorb||0;
+  const hips=_v[7].set(mid.x+ln*.18,mid.y+.86-cr*.32-ab,mid.z+.12+cr*.05);
+  const sh=_v[8].copy(hips).add(V3(ln*.05,.48-cr*.1,-.17-cr*.12));
+  R.hips.position.copy(hips);setSeg(R.torso,hips,sh,.15);R.chest.position.copy(sh).lerp(hips,.18);R.chest.rotation.set(-.3-cr*.2,0,0);
+  const head=_v[9].copy(sh).add(V3(0,.19,-.06));setSeg(R.neck,sh,head,.055);R.head.position.copy(head);R.head.rotation.set(.12,0,0);
+  for(const [s,f,th,shn,kn,bt,ua,fa,el,hd,pi] of[[-1,fL,R.thighL,R.shinL,R.kneeL,R.bootL,R.uaL,R.faL,R.elL,R.hL,0],[1,fR,R.thighR,R.shinR,R.kneeR,R.bootR,R.uaR,R.faR,R.elR,R.hR,1]]){
+    const hip=_v[10].copy(hips).add(V3(s*.1,0,0)),foot=_v[11].copy(f).add(V3(0,.08,.02));
+    const knee=ik(hip,foot,.46,.46,V3(0,.1,-1),_v[12]);setSeg(th,hip,knee,.075);setSeg(shn,knee,foot,.06);kn.position.copy(knee);
+    bt.position.copy(f).add(V3(0,.06,0));bt.rotation.set(0,0,0);
+    const shp=_v[13].copy(sh).add(V3(s*.19,-.03,0)),hand=_v[14].copy(shp).add(V3(s*.14,-.36+cr*.12,-.3));
+    const elb=ik(shp,hand,.3,.3,V3(s,-.3,.2),_v[15]);hd.position.copy(hand);
+    if(B.fp){ua.visible=el.visible=false;const st=_v[13].copy(elb).sub(hand).normalize().multiplyScalar(.2).add(hand);setSeg(fa,st,hand,.045)}
+    else{setSeg(ua,shp,elb,.055);setSeg(fa,elb,hand,.045);el.position.copy(elb)}
+    if(B.poles){const [p,bk]=B.poles[pi],tip=_v[16].copy(hand).add(V3(s*.08,-1.08,.42));setSeg(p,hand,tip,.012);bk.position.copy(tip).lerp(hand,.08)}
+  }
+}
 // ---------- snowskate pose: sideways stance, knees bent toward the toe edge, arms out ----------
 function poseSkate(B,c){
   B.frameG.position.copy(B.BAR).negate();B.frameG.position.y+=c.frameY||0;B.whipG.rotation.set(0,0,0);B.frameG.rotation.set(c.framePitch||0,0,0);
-  if(c.whip)B.whipG.rotation.y=c.whip*Math.PI; // shove-it: the board spins under you
+  if(c.whip)B.whipG.rotation.y=c.whip*(B.kind==='board'?1.1:Math.PI); // shove-it (snowskate) or shifty (snowboard)
   B.deck.rotation.set(0,0,-(c.lean||0)*.28);
   B.inner.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(B.inner.matrixWorld).invert();
   B.deck.updateMatrixWorld(true);const toB=v=>v.applyMatrix4(B.deck.matrixWorld).applyMatrix4(inv);
@@ -170,7 +211,7 @@ function convertVehicle(B,m){
     const G=B.frameG,mDeck=new THREE.MeshStandardMaterial({color:B.accent||0x2b2e33,roughness:.4,metalness:.55});
     // rear ski under the deck
     const rs=new THREE.Group();rs.position.set(0,.03,.12);G.add(rs);B.rearSki=rs;
-    m.add(rs,m.skiGeo(.82,.15),m.mSki,V3(0,-.05,0));m.add(rs,new THREE.BoxGeometry(.06,.006,.55),m.mAcc,V3(0,-.02,0));
+    m.add(rs,m.skiGeo(.82*B.S.skiLen/.8,B.S.skiW),m.mSki,V3(0,-.05,0));m.add(rs,new THREE.BoxGeometry(.06,.006,.55),m.mAcc,V3(0,-.02,0));
     // risers + deck (58 x 14 cm, pins on top)
     for(const z of[-.08,.3])m.add(G,new THREE.BoxGeometry(.1,.16,.06),m.mBlack,V3(0,.11,z));
     m.add(G,new THREE.BoxGeometry(.14,.035,.58),m.mFrame,V3(0,.205,.11));
@@ -187,7 +228,7 @@ function convertVehicle(B,m){
     for(const s of[-1,1])m.tube(lg,[s*.045,0,0],[s*.045,ax.y+.02,ax.z],.016,m.mSteel);
     m.add(lg,new THREE.BoxGeometry(.12,.035,.06),m.mBlack,V3(0,.01,0));
     const fb=new THREE.Group();lg.add(fb);fb.position.copy(ax).add(V3(0,-.06,0));fb.quaternion.copy(inv);
-    const fs=new THREE.Group();fb.add(fs);B.frontSki=fs;m.add(fs,m.skiGeo(.66,.15),m.mSki,V3(0,-.03,0));m.add(fs,new THREE.BoxGeometry(.06,.006,.42),m.mAcc,V3(0,0,0));
+    const fs=new THREE.Group();fb.add(fs);B.frontSki=fs;m.add(fs,m.skiGeo(.66*B.S.skiLen/.8,B.S.skiW),m.mSki,V3(0,-.03,0));m.add(fs,new THREE.BoxGeometry(.06,.006,.42),m.mAcc,V3(0,0,0));
     // T-bars: 62 cm wide, top at about 92 cm off the snow, slight backsweep
     const bars=new THREE.Group();bars.position.copy(sp(HT));sg.add(bars);B.bars=bars;
     m.tube(bars,[0,0,0],[0,.4,.0],.017,m.mBar||m.mSteel);m.add(bars,new THREE.BoxGeometry(.06,.05,.07),m.mBlack,V3(0,.02,0));
@@ -196,6 +237,23 @@ function convertVehicle(B,m){
     for(const s of[-1,1])m.tube(bars,[s*(bw-.1),.42,.03],[s*bw,.42,.04],.018,m.mRub);
     B.grips=[V3(-(bw-.05),.42,.035),V3(bw-.05,.42,.035)];
     B.pegs=[V3(-.03,.24,-.02),V3(.04,.24,.3)];B.restR=0;B.restF=0;B.hipH=.9;B.BAR=V3(0,.88,-.24);B.inner.children[0].position.copy(B.BAR);B.frameG.position.copy(B.BAR).negate();
+  }else if(B.kind==='ski'){
+    // two skis under your feet, poles in your hands
+    hideAll(B.frameG);if(B.shock){B.shock=null}
+    const d=new THREE.Group();B.frameG.add(d);B.deck=d;B.skiPair=[];
+    for(const s of[-1,1]){const g=new THREE.Group();g.position.set(s*.12,.02,-.05);d.add(g);B.skiPair.push(g);
+      m.add(g,m.skiGeo(B.S.skiLen,B.S.skiW),m.mSki,V3(0,-.02,0));m.add(g,new THREE.BoxGeometry(B.S.skiW*.5,.006,B.S.skiLen*.7),m.mAcc,V3(0,.012,0));
+      m.add(g,new THREE.BoxGeometry(.09,.05,.32),m.mBlack,V3(0,.035,0))}
+    const pm=new THREE.MeshStandardMaterial({color:0x2b2e33,roughness:.4,metalness:.6});B.poles=[];
+    for(let i=0;i<2;i++){const p=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,6),pm);p.castShadow=true;B.body.add(p);const bk=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.01,10),m.mBlack);B.body.add(bk);B.poles.push([p,bk])}
+    B.pegs=[V3(-.12,.08,-.05),V3(.12,.08,-.05)];B.restF=B.restR=0;
+  }else if(B.kind==='board'){
+    // snowboard with two bindings, ridden sideways
+    hideAll(B.frameG);if(B.shock){B.shock=null}
+    const d=new THREE.Group();B.frameG.add(d);B.deck=d;
+    m.add(d,boardGeo(B.S.skiLen,B.S.skiW,.1),m.mFrame,V3(0,0,-.05));m.add(d,new THREE.BoxGeometry(B.S.skiW*.5,.004,B.S.skiLen*.55),m.mAcc,V3(0,.045,-.05));
+    for(const z of[-.31,.23]){m.add(d,new THREE.BoxGeometry(.22,.05,.13),m.mBlack,V3(0,.06,z));m.add(d,new THREE.BoxGeometry(.2,.16,.03),m.mBlack,V3(.08,.13,z))}
+    B.pegs=[V3(0,.07,-.31),V3(0,.07,.23)];B.restF=B.restR=0;
   }else{
     // snowskate: deck on two risers over a ski base, nothing else
     hideAll(B.frameG);if(B.shock){B.shock=null}
@@ -209,10 +267,10 @@ function convertVehicle(B,m){
 function ik(a,b,l1,l2,pole,out){const d=tmpB.copy(b).sub(a),L=Math.min(d.length(),l1+l2-1e-3),dir=d.clone().normalize();
   const x=(l1*l1-l2*l2+L*L)/(2*L),h=Math.sqrt(Math.max(0,l1*l1-x*x));const p=pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
   return out.copy(a).addScaledVector(dir,x).addScaledVector(p,h)}
-const _v=[...Array(16)].map(()=>V3());
+const _v=[...Array(20)].map(()=>V3());
 // pose: c = {cf,cr (compression m), pitch, steer, whip, crouch, lean, man, absorb}
 function poseBike(B,c){
-  const S=B.S;if(B.kind==='skate')return poseSkate(B,c);
+  const S=B.S;if(B.kind==='skate'||B.kind==='board')return poseSkate(B,c);if(B.kind==='ski')return poseSki(B,c);
   // frame drops and pitches with suspension; skis stay on the snow
   const sagF=c.cf-B.restF,sagR=c.cr-B.restR;
   B.frameG.position.copy(B.BAR).negate();B.frameG.position.y+=c.frameY||0;

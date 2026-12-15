@@ -2,8 +2,8 @@
 // ================= navigation: waypoints, beacons for friends and lifts, labels that point the way =================
 (function(){
 const $=id=>document.getElementById(id);
-const NAV=window.NAV={wp:null,on:true,beams:new Map(),labels:new Map()};
-try{NAV.on=localStorage.getItem('rl2-beacons')!=='off'}catch(e){}
+const NAV=window.NAV={wp:null,on:true,lifts:true,wpOn:true,beams:new Map(),labels:new Map()};
+try{NAV.on=localStorage.getItem('rl2-beacons')!=='off';NAV.lifts=localStorage.getItem('rl2-lifttags')!=='off';NAV.wpOn=localStorage.getItem('rl2-wp')!=='off'}catch(e){}
 NAV.colors=['#1fa0ff','#ff5a3c','#2fd36b','#ffcc00','#c45cff','#ff7bd0','#00d1c1','#ff9b2f'];
 // a tall soft beam of light you can see from across the mountain
 function makeBeam(col,r=1.4){const g=new THREE.CylinderGeometry(r,r*.6,260,10,1,true);g.translate(0,130,0);
@@ -26,17 +26,17 @@ NAV.label=(key,text,x,y,z,show,cls,edge)=>{let el=NAV.labels.get(key);
   el.style.display='block';el.textContent=(off?(sx<innerWidth/2?'◀ ':'')+text+(sx>=innerWidth/2?' ▶':''):text);
   el.style.transform=`translate(${sx}px,${sy}px) translate(-50%,-100%)`};
 const km=d=>uDist(d);
-NAV.setWaypoint=(x,z,name)=>{NAV.wp={x,z,name:name||'Waypoint'};toast('📍 Waypoint set: '+NAV.wp.name+' · follow the gold beam');updUI()};
+NAV.setWaypoint=(x,z,name)=>{NAV.wp={x,z,name:name||'Waypoint'};if(!NAV.wpOn){NAV.wpOn=true;try{localStorage.setItem('rl2-wp','on')}catch(e){}}toast('📍 Waypoint set: '+NAV.wp.name+' · follow the gold beam');updUI()};
 NAV.clear=()=>{NAV.wp=null;NAV.beam('wp','',0,0,0,false);NAV.label('wp','',0,0,0,false);updUI()};
-function updUI(){const b=$('pBeacons');if(b)b.textContent='Beacons: '+(NAV.on?'On':'Off');const c=$('pClearWp');if(c)c.hidden=!NAV.wp;const m=$('mapClearWp');if(m)m.hidden=!NAV.wp}
+function updUI(){const b=$('pBeacons');if(b)b.textContent='Friend beacons: '+(NAV.on?'On':'Off');const lt=$('pLiftTags');if(lt)lt.textContent='Lift labels: '+(NAV.lifts?'On':'Off');const wo=$('pWpOn');if(wo)wo.textContent='Waypoints: '+(NAV.wpOn?'On':'Off');const c=$('pClearWp');if(c)c.hidden=!NAV.wp;const m=$('mapClearWp');if(m)m.hidden=!NAV.wp}
 NAV.tick=()=>{
   const playing=world&&(state==='ride'||state==='crash'||state==='lift');
   // waypoint
   if(NAV.wp&&world){const w=NAV.wp,y=world.Hbase?world.Hbase(w.x,w.z):world.H(w.x,w.z),d=Math.hypot(P.p.x-w.x,P.p.z-w.z);
-    NAV.beam('wp','#ffc21a',w.x,y,w.z,playing);NAV.label('wp','📍 '+w.name+' · '+km(d),w.x,y+6,w.z,playing,'wp',true);
+    NAV.beam('wp','#ffc21a',w.x,y,w.z,playing&&NAV.wpOn);NAV.label('wp','📍 '+w.name+' · '+km(d),w.x,y+6,w.z,playing&&NAV.wpOn,'wp',true);
     if(d<30&&state==='ride'){toast('📍 You made it to '+w.name);NAV.clear()}}
   // lift labels when you're looking for a lift
-  if(world&&world.kind==='fixed'){for(const L of world.lifts){const d=Math.hypot(P.p.x-L.B.x,P.p.z-L.B.z),show=playing&&NAV.on&&state!=='lift'&&d>45&&d<1100;
+  if(world&&world.kind==='fixed'){for(const L of world.lifts){const d=Math.hypot(P.p.x-L.B.x,P.p.z-L.B.z),show=playing&&NAV.lifts&&state!=='lift'&&d>45&&d<1100;
     NAV.label('lift'+L.id,'⇡ '+L.name+' · '+km(d),L.B.x,(world.Hbase(L.B.x,L.B.z))+14,L.B.z,show,'lift',false)}}
 };
 // the big map: right-click anywhere (or on any icon) to set a waypoint; friends and your waypoint are shown
@@ -50,7 +50,9 @@ NAV.mapDraw=(cam,W,H,layer)=>{const items=[];if(NAV.wp)items.push({key:'wp',txt:
     el.textContent=it.txt;el.title=it.name;el.style.background=it.col;v.set(it.x,(world.Hbase?world.Hbase(it.x,it.z):0)+45,it.z).project(cam);
     el.style.display=v.z<1?'':'none';el.style.transform=`translate(${(v.x*.5+.5)*W}px,${(-v.y*.5+.5)*H}px) translate(-50%,-50%)`}
   for(const[k,el]of mapEls)if(!seen.has(k)){el.remove();mapEls.delete(k)}};
-function init(){const b=$('pBeacons');if(b)b.onclick=()=>{NAV.on=!NAV.on;try{localStorage.setItem('rl2-beacons',NAV.on?'on':'off')}catch(e){}updUI()};
+function init(){const sv=(k,v)=>{try{localStorage.setItem(k,v?'on':'off')}catch(e){}};
+  $('pLiftTags').onclick=()=>{NAV.lifts=!NAV.lifts;sv('rl2-lifttags',NAV.lifts);updUI()};$('pWpOn').onclick=()=>{NAV.wpOn=!NAV.wpOn;sv('rl2-wp',NAV.wpOn);updUI()};
+  const b=$('pBeacons');if(b)b.onclick=()=>{NAV.on=!NAV.on;try{localStorage.setItem('rl2-beacons',NAV.on?'on':'off')}catch(e){}updUI()};
   const c=$('pClearWp');if(c)c.onclick=()=>NAV.clear();const m=$('mapClearWp');if(m)m.onclick=()=>NAV.clear();updUI()}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

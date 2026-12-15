@@ -67,6 +67,7 @@ const LIFTS=[
 ];
 for(const L of LIFTS)L.exit={x:L.T.x,z:L.T.z,yaw:0};
 const SHOP={x:20,z:2365};
+const POLEU={h:{value:1},w:{value:1}};
 const LIFT_SPD={gondola:26,chair6:24,chair4:20,chair2:16,tbar:11,carpet:4.5};
 const GLADE={x0:450,x1:760,z0:300,z1:1100};
 const BOUNDARY=[[-3330,1100],[-3330,-480],[-2250,-480],[-2100,350],[-1700,-250],[-900,-350],[-520,-1180],[520,-1180],[900,-720],[1500,-620],[2150,-450],[2550,-420],[2800,-470],[3300,-420],[3650,-150],[4050,450],[4250,1150],[4200,2050],[3600,2450],[2400,2480],[1450,2460],[800,2560],[-800,2560],[-1560,2420],[-2300,2420],[-3300,2330]];
@@ -205,15 +206,19 @@ class FixedWorld{
     this.buildings=[];
     const G=this.group,H=this.H;
     const poles={};const pm=new THREE.Matrix4();this.poles=[];
-    for(const run of RUNS){if(run.kind==='trail'||run.kind==='powder')continue;const pa=this.paths[run.id];for(let i=4;i<pa.n;i+=11){const dx=pa.xs[i+1]-pa.xs[i],dz=pa.zs[i+1]-pa.zs[i],L=Math.hypot(dx,dz)||1;
+    for(const run of RUNS){if(run.kind==='trail')continue;const pa=this.paths[run.id],every=run.kind==='powder'?16:11;for(let i=4;i<pa.n;i+=every){const dx=pa.xs[i+1]-pa.xs[i],dz=pa.zs[i+1]-pa.zs[i],L=Math.hypot(dx,dz)||1;
       for(const s of[-1,1]){const x=pa.xs[i]-dz/L*s*(run.w/2+1.5),z=pa.zs[i]+dx/L*s*(run.w/2+1.5);(poles[run.diff]=poles[run.diff]||[]).push([x,H(x,z)-.2,z])}}}
     // boundary rope poles
     const bp=[];for(let i=0;i<BOUNDARY.length;i++){const a=BOUNDARY[i],b=BOUNDARY[(i+1)%BOUNDARY.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let t=0;t<L;t+=26){const x=a[0]+(b[0]-a[0])*t/L,z=a[1]+(b[1]-a[1])*t/L;bp.push([x,this.Hbase(x,z)-.2,z])}}
     poles.rope=bp;
+    // poles grow and their reflective dots light up the faster you go (POLEU is set every frame)
     const poleG=new THREE.CylinderGeometry(.05,.05,2,5);poleG.translate(0,1,0);
-    const pc={green:0x2fa84f,blue:0x2d6fd6,black:0x1a1a1a,park:0xff7a1a,rope:0xff3b1f};
-    for(const d in poles){const L=poles[d],im=new THREE.InstancedMesh(poleG,M(pc[d],.6),L.length);
-      L.forEach((p,i)=>{pm.makeTranslation(p[0],p[1],p[2]);im.setMatrixAt(i,pm);if(d!=='rope')this.poles.push({x:p[0],z:p[2],r:.25})});im.frustumCulled=false;im.castShadow=true;G.add(im)}
+    const dotG=mergeParts([{g:new THREE.CylinderGeometry(.075,.075,.09,10),m:M4(0,1.45,0,0,0,0,1,1,1)},{g:new THREE.CylinderGeometry(.075,.075,.09,10),m:M4(0,1.8,0,0,0,0,1,1,1)},{g:new THREE.SphereGeometry(.09,10,6),m:M4(0,2.02,0,0,0,0,1,1,1)}]);
+    const grow=mat=>{mat.onBeforeCompile=sh=>{sh.uniforms.uH=POLEU.h;sh.uniforms.uW=POLEU.w;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uH;uniform float uW;').replace('#include <begin_vertex>','vec3 transformed=vec3(position.x*uW,position.y*uH,position.z*uW);')};return mat};
+    const dotM=new THREE.MeshBasicMaterial({color:0xff5a10,toneMapped:false});dotM.onBeforeCompile=sh=>{sh.uniforms.uH=POLEU.h;sh.uniforms.uW=POLEU.w;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uH;uniform float uW;').replace('#include <begin_vertex>','vec3 transformed=vec3(position.x*uW*1.15,position.y*uH,position.z*uW*1.15);')};this.dotMat=dotM;
+    const pc={green:0x2fa84f,blue:0x2d6fd6,black:0x1a1a1a,double:0x1a1a1a,park:0xff7a1a,rope:0xff3b1f};
+    for(const d in poles){const L=poles[d],im=new THREE.InstancedMesh(poleG,grow(M(pc[d],.6)),L.length),dots=d==='rope'?null:new THREE.InstancedMesh(dotG,dotM,L.length);
+      L.forEach((p,i)=>{pm.makeTranslation(p[0],p[1],p[2]);im.setMatrixAt(i,pm);if(dots)dots.setMatrixAt(i,pm);if(d!=='rope')this.poles.push({x:p[0],z:p[2],r:.25})});im.frustumCulled=false;im.castShadow=true;G.add(im);if(dots){dots.frustumCulled=false;G.add(dots)}}
     for(const run of RUNS){const pa=this.paths[run.id],i=run.kind==='trail'?3:6,x=pa.xs[i],z=pa.zs[i],dx=pa.xs[i+1]-x,dz=pa.zs[i+1]-z,L=Math.hypot(dx,dz)||1;
       const s=makeSign(run.name,run.diff,run.kind==='trail'?'Tree trail · watch your speed':run.kind==='park'?'Terrain park':run.kind==='cat'?'Cat track':run.kind==='powder'?'Ungroomed · powder when it snows':null),off=run.w/2+(run.kind==='trail'?2:3),sx=x-dz/L*off,sz=z+dx/L*off;
       s.position.set(sx,H(sx,sz),sz);s.rotation.y=Math.atan2(-dx,-dz)+.5;G.add(s)}
@@ -232,6 +237,13 @@ class FixedWorld{
       const px=ex.x+Math.cos(ex.yaw)*7,pz=ex.z-Math.sin(ex.yaw)*7;
       items.forEach(it=>it.yaw=Math.atan2(it.x-px,it.z-pz));
       const sp=makeSignpost(items,L.name);sp.position.set(px,this.Hbase(px,pz)-.1,pz);sp.rotation.y=0;G.add(sp);this.buildings.push({x:px,z:pz,r:.3})}
+    // chevron arrows on the outside of big corners
+    for(const run of RUNS){if(run.kind==='trail'||run.kind==='cat')continue;const pa=this.paths[run.id],sp=pa.len/pa.n,K=Math.max(3,Math.round(22/sp));let lastAt=-1e9;
+      for(let i=K;i<pa.n-K;i++){const h1=Math.atan2(pa.xs[i]-pa.xs[i-K],pa.zs[i]-pa.zs[i-K]),h2=Math.atan2(pa.xs[i+K]-pa.xs[i],pa.zs[i+K]-pa.zs[i]);let dh=h2-h1;dh=Math.atan2(Math.sin(dh),Math.cos(dh));
+        if(Math.abs(dh)<.85||i*sp-lastAt<90)continue;lastAt=i*sp;
+        // outside of the turn: the side opposite the way the run bends; board faces riders coming down
+        const dx=pa.xs[i]-pa.xs[i-K],dz=pa.zs[i]-pa.zs[i-K],L=Math.hypot(dx,dz)||1,turn=Math.sign(dh),o=run.w/2+2.5,s=-turn,x=pa.xs[i]+dz/L*s*o,z=pa.zs[i]-dx/L*s*o;
+        const c=makeChevron(-turn);c.position.set(x,this.Hbase(x,z)-.1,z);c.rotation.y=Math.atan2(-dx,-dz);G.add(c);this.buildings.push({x,z,r:.5})}}
     // small run markers along the way so you always know where you are
     for(const run of RUNS){const pa=this.paths[run.id];if(run.kind==='trail'||pa.n<10)continue;const step=Math.round(480/(pa.len/pa.n));
       for(let i=step;i<pa.n-step*.6;i+=step){const dx=pa.xs[i+1]-pa.xs[i],dz=pa.zs[i+1]-pa.zs[i],L=Math.hypot(dx,dz)||1,o=run.w/2+3,sx=pa.xs[i]-dz/L*o,sz=pa.zs[i]+dx/L*o;
@@ -246,8 +258,8 @@ class FixedWorld{
       [2620,2345,14,10,6],[2760,2390,12,9,5.5],[2880,2370,16,11,6.5],[2950,2320,10,8,5],[2820,2300,9,8,4.5],[2830,1120,14,10,6],
       [-2640,2330,13,10,6],[-2510,2340,11,9,5],[-2700,2275,9,8,4.5],[-2690,820,9,8,4.5],[2640,-300,10,8,5],[3120,-260,9,8,4.5]];
     spots.forEach(([x,z,w,d,h],i)=>{const m=new THREE.Mesh(chaletGeo(w,d,h,walls[i%4]),vcSmooth);m.position.set(x,this.Hbase(x,z)-.2,z);m.rotation.y=(r()-.5)*.5+(i%2?Math.PI/2:0);m.castShadow=true;m.receiveShadow=true;G.add(m);this.buildings.push({x,z,r:Math.max(w,d)*.6})});
-    {const m=new THREE.Mesh(chaletGeo(13,10,6,C(0x5a6f8a)),vcSmooth);m.position.set(SHOP.x,this.Hbase(SHOP.x,SHOP.z+12)-.2,SHOP.z+12);m.castShadow=true;m.receiveShadow=true;G.add(m);this.buildings.push({x:SHOP.x,z:SHOP.z+12,r:7.8});
-      const s=makeSign('Tune Shop','none','Garage · press Enter');s.position.set(SHOP.x+9,this.Hbase(SHOP.x+9,SHOP.z+3),SHOP.z+3);s.rotation.y=Math.PI*1.1;s.scale.setScalar(1.5);G.add(s)}
+    {const m=new THREE.Mesh(chaletGeo(13,10,6,C(0xffd400)),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6,emissive:0x5a4200}));m.position.set(SHOP.x,this.Hbase(SHOP.x,SHOP.z+12)-.2,SHOP.z+12);m.castShadow=true;m.receiveShadow=true;G.add(m);this.buildings.push({x:SHOP.x,z:SHOP.z+12,r:7.8});
+      const s=makeSign('Yelo Shak Tuning','none','Garage · press Enter');s.position.set(SHOP.x+9,this.Hbase(SHOP.x+9,SHOP.z+3),SHOP.z+3);s.rotation.y=Math.PI*1.1;s.scale.setScalar(1.5);G.add(s)}
     {const s=makeSign('Ridgeline Lodge','none','Village · lifts');s.position.set(-70,this.Hbase(-70,2318),2318);s.rotation.y=Math.PI*.9;s.scale.setScalar(1.6);G.add(s)}
     {const s=makeSign('Eastgate','none','Village · Glacier lifts');s.position.set(2760,this.Hbase(2760,2305),2305);s.rotation.y=Math.PI*.9;s.scale.setScalar(1.6);G.add(s)}
     {const s=makeSign('Cedar Hollow','none','Village · Cedar lifts');s.position.set(-2560,this.Hbase(-2560,2290),2290);s.rotation.y=Math.PI*.9;s.scale.setScalar(1.6);G.add(s)}

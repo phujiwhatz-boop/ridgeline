@@ -4,30 +4,36 @@ const MAP3D={scene:null,cam:null,built:false,yaw:.35,pitch:.78,dist:7600,target:
 function buildMap3D(w){
   const S=new THREE.Scene();MAP3D.scene=S;
   S.background=null;
-  S.add(new THREE.HemisphereLight(C(0xdde8ff),C(0x6b7b99),.9));
-  const dl=new THREE.DirectionalLight(C(0xfff2e0),2.2);dl.position.set(-1,1.1,.6);S.add(dl);
-  const st=14,x0=FX.x0+10,z0=-1580,x1=FX_X1-10,z1=FX_Z1-10,nx=Math.round((x1-x0)/st)+1,nz=Math.round((z1-z0)/st)+1;
-  const pos=[],col=[],idx=[],snow=C(0xf2f6fb),groom=C(0xffffff),forest=C(0x5f7a6c),rock=C(0x7d8594),water=C(0x4f7fae),oob=C(0xc9d2de);
+  S.add(new THREE.HemisphereLight(C(0xffffff),C(0xb4bfd0),1.25));
+  const dl=new THREE.DirectionalLight(C(0xfff6ea),.75);dl.position.set(-1,1.1,.6);S.add(dl);
+  const st=10,x0=FX.x0+10,z0=-1580,x1=FX_X1-10,z1=FX_Z1-10,nx=Math.round((x1-x0)/st)+1,nz=Math.round((z1-z0)/st)+1;
+  const pos=[],col=[],idx=[],snow=C(0xf4f8fd),groom=C(0xffffff),forest=C(0x2f5a3c),rock=C(0x5d6470),water=C(0x3f73a8),oob=C(0xaab6c6),shadeC=C(0x8fa6c8),LS=V3(-1,1.15,.6).normalize(),nv=V3();
   const runCol={green:C(0x2fa84f),blue:C(0x2d6fd6),black:C(0x1b1d22),double:C(0x1b1d22),park:C(0xff7a1a)};
   const Hm=(x,z)=>Math.max(w.Hbase(x,z),-2);
-  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const x=x0+i*st,z=z0+j*st,h=Hm(x,z);pos.push(x,h,z);
+  const uv=[],U=(x,z)=>uv.push((x-FX.x0)/(MW*MAPS),1-(z-FX.z0)/(MH*MAPS));
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const x=x0+i*st,z=z0+j*st,h=Hm(x,z);pos.push(x,h,z);U(x,z);
     const k=w.cell(x,z),pd=w.pd[k],sl=Math.hypot(Hm(x+st,z)-h,Hm(x,z+st)-h)/st;let c=snow.clone();
     if(!w.free[k]&&pd>6&&h<treeline(x)&&h>2)c.lerp(forest,.55+.2*hsh(i,j,1));
     if(sl>.85)c.lerp(rock,.7);
     if(w.gr[k]>.6)c.copy(groom);
     if(pd<0){const r=RUNI[w.pid[k]];if(r)c.lerp(runCol[r.diff],r.kind==='trail'?.5:r.kind==='powder'?.35:.75)}
     if(h<=-1.5)c.copy(water);
-    if(!inPoly(x,z,BOUNDARY))c.lerp(oob,.35);
-    col.push(c.r,c.g,c.b)}
+    if(!inPoly(x,z,BOUNDARY))c.lerp(oob,.3);
+    // baked hillshade: sunny faces stay bright, shaded faces go cool blue-grey, plus 50 m contour lines
+    const hx=Hm(x+st,z)-Hm(x-st,z),hz=Hm(x,z+st)-Hm(x,z-st);nv.set(-hx,2*st,-hz).normalize();const sh=clamp(nv.dot(LS),0,1);
+    c.multiplyScalar(.7+.42*sh);c.lerp(shadeC,clamp(.42-sh,0,.42)*.55);
+    if(h>2&&(Math.floor(h/50)!==Math.floor(Hm(x+st,z)/50)||Math.floor(h/50)!==Math.floor(Hm(x,z+st)/50)))c.multiplyScalar(Math.floor(h/50)%4===0?.72:.86);
+    col.push(1,1,1)}
   for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){const a=j*nx+i,b=a+1,c=a+nx,d=c+1;idx.push(a,c,b,b,c,d)}
   // diorama sides
   const base=-260,side=C(0x8a7560),side2=C(0x5e4c3e);
   const addSide=(pts)=>{for(let q=0;q<pts.length-1;q++){const[ax,az]=pts[q],[bx,bz]=pts[q+1],o=pos.length/3;
-    pos.push(ax,Hm(ax,az),az,bx,Hm(bx,bz),bz,ax,base,az,bx,base,bz);[side,side,side2,side2].forEach(c=>col.push(c.r,c.g,c.b));idx.push(o,o+2,o+1,o+1,o+2,o+3,o,o+1,o+2,o+1,o+3,o+2)}};
+    pos.push(ax,Hm(ax,az),az,bx,Hm(bx,bz),bz,ax,base,az,bx,base,bz);U(ax,az);U(bx,bz);U(ax,az);U(bx,bz);[side,side,side2,side2].forEach(c=>col.push(c.r,c.g,c.b));idx.push(o,o+2,o+1,o+1,o+2,o+3,o,o+1,o+2,o+1,o+3,o+2)}};
   const edge=(fx,fz,n)=>{const p=[];for(let t=0;t<=n;t++)p.push([fx(t/n),fz(t/n)]);return p};
   addSide(edge(t=>x0+(x1-x0)*t,()=>z0,120));addSide(edge(t=>x0+(x1-x0)*t,()=>z1,120));addSide(edge(()=>x0,t=>z0+(z1-z0)*t,120));addSide(edge(()=>x1,t=>z0+(z1-z0)*t,120));
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();
-  MAP3D.terrain=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,side:THREE.DoubleSide}));S.add(MAP3D.terrain);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+  if(!mapImg)buildMap();const tex=new THREE.CanvasTexture(mapImg);tex.encoding=THREE.sRGBEncoding;tex.anisotropy=renderer.capabilities.getMaxAnisotropy();tex.flipY=true;
+  MAP3D.terrain=new THREE.Mesh(g,new THREE.MeshStandardMaterial({map:tex,vertexColors:true,roughness:1,side:THREE.DoubleSide}));S.add(MAP3D.terrain);
   // lift lines
   const lm=new THREE.LineBasicMaterial({color:0x22262d});
   for(const L of w.lifts){const pts=L.up.filter((p,i)=>i%3===0).map(p=>p.clone().setY(p.y+8));S.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),lm))}
@@ -43,7 +49,7 @@ function buildMap3D(w){
   for(const R of RACES){const G=raceGates(R);icon('race',R.name,G.start.x,G.start.z,()=>startRace(R))}
   for(const m of MOUNTAINS)icon('peak',m.name,m.x,m.z,null);
   for(const v of VILLAGES)icon('home',v.name,v.x,v.z,()=>travel(v.x+20,v.z-80,Math.PI));
-  icon('shop','Tune Shop (garage)',SHOP.x,SHOP.z+12,()=>travel(SHOP.x,SHOP.z-6,0));
+  icon('shop','Yelo Shak Tuning (garage)',SHOP.x,SHOP.z+12,()=>travel(SHOP.x,SHOP.z-6,0));
   MAP3D.me=document.createElement('div');MAP3D.me.className='mme';layer.append(MAP3D.me);
   const cv=renderer.domElement;
   cv.addEventListener('pointerdown',e=>{if(state!=='map')return;MAP3D.moved=false;MAP3D.drag={x:e.clientX,y:e.clientY,yaw:MAP3D.yaw,pitch:MAP3D.pitch,b:e.button,t:MAP3D.target.clone()}});

@@ -30,8 +30,12 @@ function pineGeo(hi,variant){
 // collision radius: the trunk for high-branched trees, the branches for low ones
 const treeR=(v,s)=>v===2?.42*s+.3:.2*s+.22;
 const TREE_HI=[pineGeo(1,0),pineGeo(1,1),pineGeo(1,2)],TREE_LO=[pineGeo(0,0),pineGeo(0,1),pineGeo(0,2)];
-const ROCK_GEO=(()=>{const g=new THREE.DodecahedronGeometry(1,0).toNonIndexed();g.computeVertexNormals();const n=g.attributes.normal,c=[];
-  for(let i=0;i<n.count;i++){const k=COL.rock.clone().lerp(COL.snow,ss((n.getY(i)-.55)/.2));c.push(k.r,k.g,k.b)}g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g})();
+// smooth, lumpy boulders with a soft snow cap on top
+const ROCK_GEO=(()=>{const g=new THREE.SphereGeometry(1,14,10),p=g.attributes.position,N=perlin(73);
+  for(let i=0;i<p.count;i++){let x=p.getX(i),y=p.getY(i),z=p.getZ(i);const r=1+.22*N(x*1.3+3,z*1.3+y*1.1)+.1*N(x*3.1,y*3.1+z*2);x*=r;z*=r;y*=r*.8;if(y<-.25)y=-.25+(y+.25)*.25;p.setXYZ(i,x,y,z)}
+  g.computeVertexNormals();const n=g.attributes.normal,c=[];
+  for(let i=0;i<n.count;i++){const up=ss((n.getY(i)-.35)/.3)*ss((p.getY(i)+.05)/.35),k=COL.rock.clone().lerp(COL.snow,up);c.push(k.r,k.g,k.b)}
+  g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g})();
 // list: [{x,y,z,s,a,v}] -> group with hi/lo instanced meshes
 function makeForest(trees,rocks){
   const grp=new THREE.Group(),m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),sc=V3(),p=V3();
@@ -42,7 +46,7 @@ function makeForest(trees,rocks){
     H.frustumCulled=Lo.frustumCulled=false;H.receiveShadow=true;grp.add(H,Lo);hi.push(H);lo.push(Lo)}
   let R=null;
   if(rocks.length){R=new THREE.InstancedMesh(ROCK_GEO,vcMat,rocks.length);
-    rocks.forEach((t,i)=>{e.set(t.rx,t.a,t.rz);q.setFromEuler(e);sc.set(t.s*t.sx,t.s*t.sy,t.s*t.sz);p.set(t.x,t.y,t.z);m.compose(p,q,sc);R.setMatrixAt(i,m)});
+    rocks.forEach((t,i)=>{e.set(t.rx*.2,t.a,t.rz*.2);q.setFromEuler(e);sc.set(t.s*t.sx,t.s*t.sy,t.s*t.sz);p.set(t.x,t.y,t.z);m.compose(p,q,sc);R.setMatrixAt(i,m)});
     R.frustumCulled=false;R.receiveShadow=true;grp.add(R)}
   return{grp,hi:hi.filter(Boolean),lo:lo.filter(Boolean),rocks:R};
 }
@@ -221,6 +225,15 @@ function makeSign(title,kind,sub,arrow){
     const sn=new THREE.Mesh(new THREE.SphereGeometry(.32,8,5,0,TAU,0,Math.PI/2),capM);sn.position.set(s*(W/2-.15),0,-.14);sn.scale.y=.6;g.add(sn)}
   g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});return g;
 }
+// chevron board for sharp corners: yellow with black arrows pointing the way
+const CHEV={};
+function makeChevron(dir){const k=dir>0?'r':'l';if(!CHEV[k]){const t=canvasTex(256,128,(c,w,h)=>{c.fillStyle='#ffd21a';c.fillRect(0,0,w,h);c.fillStyle='#16181b';
+    for(let i=0;i<3;i++){const x0=40+i*70;c.beginPath();if(dir>0){c.moveTo(x0,14);c.lineTo(x0+36,64);c.lineTo(x0,114);c.lineTo(x0+22,114);c.lineTo(x0+58,64);c.lineTo(x0+22,14)}else{c.moveTo(w-x0,14);c.lineTo(w-x0-36,64);c.lineTo(w-x0,114);c.lineTo(w-x0-22,114);c.lineTo(w-x0-58,64);c.lineTo(w-x0-22,14)}c.closePath();c.fill()}
+    c.strokeStyle='#16181b';c.lineWidth=8;c.strokeRect(4,4,w-8,h-8)});CHEV[k]=new THREE.MeshStandardMaterial({map:t,roughness:.6,emissive:0x302400})}
+  const g=new THREE.Group(),b=new THREE.Mesh(new THREE.PlaneGeometry(1.9,.95),CHEV[k]);b.position.y=1.75;g.add(b);
+  const back=new THREE.Mesh(new THREE.PlaneGeometry(1.9,.95),woodM);back.position.y=1.75;back.rotation.y=Math.PI;back.position.z=-.01;g.add(back);
+  for(const s of[-.7,.7]){const p=new THREE.Mesh(new THREE.BoxGeometry(.08,1.75,.08),woodM);p.position.set(s,.88,-.04);g.add(p)}
+  const cap=new THREE.Mesh(new THREE.BoxGeometry(2,.1,.18),capM);cap.position.y=2.28;g.add(cap);g.traverse(o=>{if(o.isMesh)o.castShadow=true});return g}
 // junction signpost: one finger board per run, each pointing the way you go
 function arrowPath(c,x,y,s,dir){c.beginPath();c.moveTo(x-s*dir*.5,y-s*.16);c.lineTo(x+s*dir*.05,y-s*.16);c.lineTo(x+s*dir*.05,y-s*.42);c.lineTo(x+s*dir*.5,y);c.lineTo(x+s*dir*.05,y+s*.42);c.lineTo(x+s*dir*.05,y+s*.16);c.lineTo(x-s*dir*.5,y+s*.16);c.closePath();c.fill()}
 function fingerTex(name,kind,back){return canvasTex(512,112,(c,w,h)=>{c.fillStyle='#fbf8f0';c.fillRect(0,0,w,h);const L=back?w-84:16;

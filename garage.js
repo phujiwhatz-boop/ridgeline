@@ -15,13 +15,15 @@ function renderGarage(dt){GAR.a+=dt*.35;const c=GAR.cam;c.aspect=innerWidth/inne
   const r=6.2,off=V3(-1,0,0).applyAxisAngle(UP,GAR.a);c.position.set(Math.sin(GAR.a)*r,2.2,Math.cos(GAR.a)*r).add(off);c.lookAt(off.x,.85,off.z);
   GAR.model.root.position.set(0,0,0);renderer.setClearColor(0xcfdced,1);renderer.render(GAR.scene,c)}
 function renderGarageUI(){
-  const veh=BUILD.vehicle||'bike';if(veh!=='bike'&&['frame','fork','shock','skis','bars'].includes(GAR.tab))GAR.tab='vehicle';
-  const tabs=[['vehicle','Vehicle'],['frame','Frame'],['fork','Fork'],['shock','Shock'],['skis','Skis'],['bars','Bars'],['livery','Livery'],['outfit','Rider']];
-  const t=$('garTabs');t.innerHTML='';tabs.forEach(([id,n])=>{if(id==='shock'&&!part('frame').rear)return;if(veh!=='bike'&&['frame','fork','shock','skis','bars'].includes(id))return;const b=document.createElement('button');b.textContent=n;b.className=GAR.tab===id?'on':'';b.onclick=()=>{GAR.tab=id;renderGarageUI()};t.append(b)});
+  const veh=BUILD.vehicle||'bike',hide=id=>(veh!=='bike'&&['frame','fork','shock','bars'].includes(id))||(id==='skis'&&(veh==='board'||veh==='skate'))||(id==='board'&&veh!=='board');if(hide(GAR.tab))GAR.tab='vehicle';
+  const tabs=[['vehicle','Vehicle'],['frame','Frame'],['fork','Fork'],['shock','Shock'],['skis','Skis'],['board','Board'],['bars','Bars'],['livery','Livery'],['outfit','Rider']];
+  const t=$('garTabs');t.innerHTML='';tabs.forEach(([id,n])=>{if(id==='shock'&&!part('frame').rear)return;if(hide(id))return;const b=document.createElement('button');b.textContent=n;b.className=GAR.tab===id?'on':'';b.onclick=()=>{GAR.tab=id;renderGarageUI()};t.append(b)});
   const L=$('garList');L.innerHTML='';
   const card=(sel,name,desc,onclick,sw)=>{const b=document.createElement('button');b.className='gcard'+(sel?' on':'');if(sw){const s=document.createElement('i');s.style.background=sw;b.append(s)}
     const n=document.createElement('b');n.textContent=name;b.append(n);if(desc){const d=document.createElement('span');d.textContent=desc;b.append(d)}b.onclick=onclick;L.append(b)};
   if(GAR.tab==='vehicle')VEHICLES.forEach(v=>card(veh===v.id,v.name,v.desc,()=>{BUILD.vehicle=v.id;changed()}));
+  else if(GAR.tab==='skis'&&veh==='ski')PARTS.alpine.forEach(p=>card(BUILD.skis===p.id,p.name,p.desc,()=>{BUILD.skis=p.id;changed()}));
+  else if(GAR.tab==='board')PARTS.board.forEach(p=>card((BUILD.board||'all')===p.id,p.name,p.desc,()=>{BUILD.board=p.id;changed()}));
   else if(PARTS[GAR.tab])PARTS[GAR.tab].forEach(p=>card(BUILD[GAR.tab]===p.id,p.name,p.desc,()=>{BUILD[GAR.tab]=p.id;changed()}));
   else if(GAR.tab==='livery'){LIVERIES.forEach(l=>card(BUILD.livery===l.id&&!BUILD.frameCol,l.name,'',()=>{BUILD.livery=l.id;BUILD.frameCol=BUILD.accentCol=null;changed()},`linear-gradient(135deg,${l.frame} 55%,${l.accent} 55%)`));
     const row=document.createElement('div');row.className='gcol';

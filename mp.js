@@ -3,7 +3,7 @@
 // Peer-to-peer over WebRTC (PeerJS). The host's browser is the hub: everyone sends their state to the host,
 // the host sends everyone's state back. No game server needed; PeerJS's free broker only introduces the browsers.
 (function(){
-const PFX='ridgeline-skibike-v1-',MP_VER='8.3';
+const PFX='ridgeline-skibike-v1-',MP_VER='8.4';
 const MAXP=8,SEND_HZ=15,INTERP=.12;
 const Q=new URLSearchParams(location.search);
 // for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
@@ -96,13 +96,14 @@ function hostHandle(conn,m){const id=conn.peer;
   else if(m.t==='build'){pl.build=m.build||{};sendAll(lobbyMsg());renderLobby();dropModel(id)}
   else if(m.t==='chat'){const txt=String(m.txt||'').slice(0,140);addChat(pl.name,txt);sendAll({t:'chat',from:pl.name,txt})}
   else if(m.t==='fin'){recordResult(id,m);}
+  else if(m.t==='out'){lmsRecord(id,m)}
   else if(m.t==='ping'){conn.send({t:'pong',echo:m.now,hostNow:performance.now()})}
 }
 function dropPlayer(id){if(!MP.players[id])return;const n=MP.players[id].name;delete MP.players[id];MP.conns.delete(id);dropModel(id);
   addChat(null,n+' left');sendAll({t:'chat',from:null,txt:n+' left'});sendAll(lobbyMsg());renderLobby()}
 function recordResult(id,m){if(!MP.lobby.started||MP.lobby.mode!=='race'||m.round!==MP.lobby.round)return;
   MP.results[id]={t:+m.time,medal:m.medal||'',missed:m.missed|0,name:(MP.players[id]||{}).name};sendAll({t:'results',results:MP.results,round:MP.lobby.round});renderBoard()}
-function startForAll(){const L=MP.lobby;L.started=true;L.round++;MP.results={};const at=performance.now()+(L.mode==='race'?1500:600);
+function startForAll(){const L=MP.lobby;L.started=true;L.round++;MP.results={};const at=performance.now()+(L.mode==='race'?1500:L.mode==='lms'?4500:600);
   sendAll({t:'start',lobby:L,at});sendAll(lobbyMsg());beginRound(L,at)}
 
 // ---------- client side ----------
@@ -128,6 +129,9 @@ function applyWeather(w){if(w==='auto'||!w)return;if(WXK[w]){WX.pick=w;setWeathe
 function beginRound(L,atLocal){
   if(!fixedWorld||!fixedWorld.ready){toast('Still loading the mountain...');setTimeout(()=>beginRound(L,atLocal),1000);return}
   if(MP.host)applyWeather(L.weather);
+  MP.lms=null;$('mpCount').hidden=true;
+  if(L.mode==='lms'){endRace();MP.raceRound=-1;startMode('endless');const ids=Object.keys(MP.players).sort(),i=Math.max(0,ids.indexOf(MP.me)),s=world.spawn,off=(i-(ids.length-1)/2)*3;
+    placeAt(s.x+off,s.z,s.yaw,0);MP.lms={at:atLocal,x:s.x+off,z:s.z,yaw:s.yaw,out:false,round:L.round};MP.results={};state='ride';show(null);renderBoard();return}
   if(mode!=='fixed'||state==='title'||state==='mp'){startMode('fixed')}
   endRace();MP.raceRound=-1;
   if(L.mode==='race'){const R=RACES.find(r=>r.id===L.race)||RACES[0];startRace(R);MP.raceRound=L.round;
@@ -138,6 +142,14 @@ function beginRound(L,atLocal){
     toast('Race: '+R.name+' · everyone starts together')}
   else{const s=world.spawn,ids=Object.keys(MP.players).sort(),i=Math.max(0,ids.indexOf(MP.me));placeAt(s.x+(i%4)*3-4.5,s.z+Math.floor(i/4)*3,s.yaw,2);toast('Free ride with '+(ids.length-1)+' friend'+(ids.length===2?'':'s'))}
   state='ride';show(null);renderBoard()}
+MP.lmsOut=d=>{if(!MP.active||!MP.lms||MP.lms.out)return;MP.lms.out=true;const m={t:'out',dist:d,round:MP.lms.round};if(MP.host)lmsRecord('host',m);else toHost(m);
+  const e=$('oWhy');if(e)e.textContent+=' · you\'re out! Standings are on the right'};
+function lmsRecord(id,m){if(MP.lobby.mode!=='lms'||m.round!==MP.lobby.round||MP.results[id])return;const outN=Object.keys(MP.results).length,n=Object.keys(MP.players).length;
+  MP.results[id]={t:m.dist,place:n-outN,name:(MP.players[id]||{}).name};
+  const alive=Object.keys(MP.players).filter(k=>!MP.results[k]);
+  if(alive.length<=1&&n>1){if(alive.length===1){const w=alive[0],st=MP.players[w].st;MP.results[w]={t:st?Math.round(st[2]-world.spawn.z):0,place:1,name:MP.players[w].name,win:true}}
+    const wn=alive.length===1?MP.players[alive[0]].name:MP.results[id].name;addChat(null,'🏆 '+wn+' is the last rider standing!');sendAll({t:'chat',from:null,txt:'🏆 '+wn+' is the last rider standing!'})}
+  sendAll({t:'results',results:MP.results,round:MP.lobby.round});renderBoard()}
 MP.raceFinished=(raceId,t,medal,missed)=>{if(!MP.active||MP.raceRound<0||MP.lobby.mode!=='race')return;
   const m={t:'fin',race:raceId,time:t,medal,missed,round:MP.raceRound};if(MP.host)recordResult('host',m);else toHost(m);MP.raceRound=-1;
   const e=$('rdTimes');if(e)e.textContent+=' · Lobby standings are on the right'};
@@ -177,6 +189,7 @@ function updRemotes(){const now=performance.now(),rt=now-INTERP*1000;
 
 // ---------- tick ----------
 MP.tick=dt=>{if(!MP.active)return;
+  if(MP.lms&&!MP.lms.out){const left=(MP.lms.at-performance.now())/1000,c=$('mpCount');if(left>0){placeAt(MP.lms.x,MP.lms.z,MP.lms.yaw,0);P.v.set(0,0,0);c.hidden=false;c.textContent=Math.ceil(left)}else if(left>-1){c.hidden=false;c.textContent='GO!';P.dist0=MP.lms.z}else c.hidden=true}
   MP.sendT+=dt;if(MP.sendT>=1/SEND_HZ){MP.sendT=0;const s=myState();
     if(MP.host){if(s){MP.players.host.st=s;MP.players.host.stT=performance.now()}
       const p={};for(const id in MP.players)if(MP.players[id].st)p[id]=MP.players[id].st;sendAll({t:'snap',p,wx:+WX.depth.toFixed(3),wk:WX.kind})}
@@ -186,6 +199,7 @@ MP.tick=dt=>{if(!MP.active)return;
   if(MP.host){const now=performance.now();for(const[id,c]of MP.conns)if(!c.open)dropPlayer(id)}
   updRemotes();
   $('mpHud').hidden=!(state==='ride'||state==='crash'||state==='lift');
+  if(MP.lobby.mode==='lms'&&MP.lobby.started){MP.bT=(MP.bT||0)+dt;if(MP.bT>.5){MP.bT=0;renderBoard()}}
   $('mpHudTxt').textContent=`Lobby ${MP.code} · ${Object.keys(MP.players).length} riding`};
 MP.colorOf=id=>{const ids=Object.keys(MP.players).sort();return NAV.colors[Math.max(0,ids.indexOf(id))%NAV.colors.length]};
 MP.drawMini=(x,k,sx,sz,S)=>{if(!MP.active)return;
@@ -212,13 +226,17 @@ function renderLobby(){
     if(id!==MP.me&&MP.lobby.started&&p.st){const g=document.createElement('button');g.className='chip';g.textContent='Go to';g.onclick=()=>{const s=p.st;placeAt(s[0]+2,s[2]-3,0,0);state='ride';show(null)};li.append(g)}
     ul.append(li)}
   const L=MP.lobby,host=MP.host;
-  $('mpMode').value=L.mode;$('mpRace').value=L.race;$('mpWx').value=L.weather;$('mpRaceRow').hidden=L.mode!=='race';
+  $('mpMode').value=L.mode;$('mpRace').value=L.race;$('mpWx').value=L.weather;$('mpRaceRow').hidden=L.mode!=='race';$('mpStart').textContent=L.started?({race:'Start a new race for everyone',lms:'Start a new endless round',free:'Restart free ride for everyone'}[L.mode]):'Start game';
   for(const id of['mpMode','mpRace','mpWx'])$(id).disabled=!host;
-  $('mpStart').hidden=!host;$('mpStart').textContent=L.started?(L.mode==='race'?'Start a new race for everyone':'Restart free ride for everyone'):'Start game';
+  $('mpStart').hidden=!host;$('mpStart').textContent=L.started?({race:'Start a new race for everyone',lms:'Start a new endless round',free:'Restart free ride for everyone'}[L.mode]):'Start game';
   $('mpWait').hidden=host;$('mpWait').textContent=L.started?'Game in progress':'Waiting for the host to start...';
   $('mpBack').hidden=!L.started;
 }
-function renderBoard(){const el=$('mpBoard');if(!MP.active||MP.lobby.mode!=='race'||!MP.lobby.started){el.hidden=true;return}
+function renderBoard(){const el=$('mpBoard');if(!MP.active||!MP.lobby.started||(MP.lobby.mode!=='race'&&MP.lobby.mode!=='lms')){el.hidden=true;return}
+  if(MP.lobby.mode==='lms'){el.hidden=false;el.innerHTML='';const h=document.createElement('h4');h.textContent='Last rider standing';el.append(h);
+    const rows=Object.keys(MP.players).map(id=>{const r=MP.results[id],st=MP.players[id].st;return{id,name:MP.players[id].name,r,d:r?r.t:(st?Math.round(st[2]-world.spawn.z):0)}});
+    rows.sort((a,b)=>(a.r&&!a.r.win?1:0)-(b.r&&!b.r.win?1:0)||(a.r&&b.r?a.r.place-b.r.place:b.d-a.d));
+    rows.forEach(w=>{const d=document.createElement('div'),n=document.createElement('span'),t=document.createElement('b');n.textContent=(w.r?(w.r.win?'🏆 ':w.r.place+'. '):'🟢 ')+w.name+(w.id===MP.me?' (you)':'');t.textContent=uDist(Math.max(0,w.d))+(w.r&&!w.r.win?' · out':'');d.append(n,t);el.append(d)});return}
   const R=RACES.find(r=>r.id===MP.lobby.race);el.hidden=false;const rows=Object.keys(MP.players).map(id=>({id,name:MP.players[id].name,r:MP.results[id]}));
   rows.sort((a,b)=>(a.r?a.r.t:1e9)-(b.r?b.r.t:1e9));
   el.innerHTML='';const h=document.createElement('h4');h.textContent=(R?R.name:'Race')+' · lobby';el.append(h);

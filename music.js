@@ -7,12 +7,15 @@ const TRACKS=[["Alpine Descent","music/alpine-descent.m4a"],["Alpine Game II","m
 const M=window.MUSIC={on:true,vol:.55,order:[],i:-1,a:null,started:false,fade:null};
 try{const s=JSON.parse(localStorage.getItem('rl2-music')||'{}');if(s.on===false)M.on=false;if(typeof s.vol==='number')M.vol=s.vol}catch(e){}
 function save(){try{localStorage.setItem('rl2-music',JSON.stringify({on:M.on,vol:M.vol}))}catch(e){}}
-function shuffle(){M.order=TRACKS.map((_,i)=>i);for(let i=M.order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[M.order[i],M.order[j]]=[M.order[j],M.order[i]]}}
+function shuffle(){const prev=M.order.length?M.order[M.order.length-1]:(()=>{try{return +localStorage.getItem('rl2-lasttrack')}catch(e){return -1}})();M.order=TRACKS.map((_,i)=>i);
+  const rnd=()=>{try{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296}catch(e){return Math.random()}};
+  for(let i=M.order.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[M.order[i],M.order[j]]=[M.order[j],M.order[i]]}if(M.order[0]===prev)M.order.push(M.order.shift())}
+shuffle();
 function fadeTo(a,target,ms,done){const from=a.volume,t0=performance.now();clearInterval(a._f);a._f=setInterval(()=>{const u=Math.min(1,(performance.now()-t0)/ms);a.volume=from+(target-from)*u;if(u>=1){clearInterval(a._f);done&&done()}},40)}
 function play(next){
-  if(!M.on)return;if(!M.order.length)shuffle();
+  if(!M.on)return;
   M.i=(M.i+1)%M.order.length;if(M.i===0&&M.started)shuffle();
-  const [title,src]=TRACKS[M.order[M.i]],old=M.a,a=new Audio(src);a.preload='auto';a.volume=0;
+  const [title,src]=TRACKS[M.order[M.i]],old=M.a,a=new Audio(src);try{localStorage.setItem('rl2-lasttrack',M.order[M.i])}catch(e){}a.preload='auto';a.volume=0;
   a.addEventListener('ended',()=>play(true));a.addEventListener('error',()=>{if(M.a===a)setTimeout(()=>play(true),500)});
   M.a=a;M.started=true;
   a.play().then(()=>{fadeTo(a,M.vol,1800);if(typeof toast==='function'&&next!=='silent')toast('♪ '+title)}).catch(()=>{M.started=false});
