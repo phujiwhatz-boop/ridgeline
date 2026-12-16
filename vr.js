@@ -49,9 +49,11 @@ const VR=(()=>{
   function buildItems(){
     if(state==='paused'){menuTitle='Paused';menuNote='';items=[
       {t:'Resume',f:()=>{closeMenu();pause(false)}},
+      {t:'Trail map',f:()=>openMap()},
+      {t:'Vehicle: '+((VEHICLES.find(v=>v.id===(BUILD.vehicle||'bike'))||{}).name||'Ski bike')+'  (A to switch)',f:()=>{if(RACE||(window.MP&&MP.lms)){toast('Finish the race first');return}const i=VEHICLES.findIndex(v=>v.id===(BUILD.vehicle||'bike')),v=VEHICLES[(i+1)%VEHICLES.length];BUILD.vehicle=v.id;saveBuild();buildBikes();if(window.MP&&MP.onBuildChanged)MP.onBuildChanged();renderPauseVeh();buildItems();drawMenu()}},
       {t:'Respawn',f:()=>{closeMenu();pause(false);if(RACE)startRace(RACE.R);else if(mode==='endless')startMode('endless');else respawn(true)}}];
       if(canBars())items.push({t:'Steering: '+(steerMode==='bars'?'Handlebars (twist controllers)':'Thumbstick'),f:()=>{steerMode=steerMode==='bars'?'stick':'bars';ss_('rl2-vrsteer',steerMode);buildItems();drawMenu()}});
-      items.splice(2,0,{t:'Recenter view (puts you on the bike)',f:()=>{needCenter=true;closeMenu();pause(false)}});items.push({t:'Comfort vignette: '+(vigOn?'On':'Off'),f:()=>{vigOn=!vigOn;ss_('rl2-vrvig',vigOn?'on':'off');buildItems();drawMenu()}});
+      items.splice(4,0,{t:'Recenter view (puts you on the bike)',f:()=>{needCenter=true;closeMenu();pause(false)}});items.push({t:'Comfort vignette: '+(vigOn?'On':'Off'),f:()=>{vigOn=!vigOn;ss_('rl2-vrvig',vigOn?'on':'off');buildItems();drawMenu()}});
       items.push({t:'Exit VR',f:exit})}
     else if(state==='over'){menuTitle='Run over';menuNote=$('crashMsg').textContent||'';items=[{t:'Ride again',f:()=>{closeMenu();startMode('endless')}},{t:'Exit VR',f:exit}]}
     else if(state==='title'){menuTitle='Ridgeline';menuNote='Pick a mountain on the screen after leaving VR, or ride the current one.';items=[{t:'Ride '+(RES.name||'the resort'),f:()=>{if(!fixedWorld||!fixedWorld.ready)return;closeMenu();startMode('fixed')}},{t:'Exit VR',f:exit}]}
@@ -68,7 +70,7 @@ const VR=(()=>{
     // put it where you're looking
     base.updateMatrix();const hp=cam.position.clone().applyMatrix4(base.matrix),q=cam.quaternion.clone().premultiply(base.quaternion),f=new THREE.Vector3(0,0,-1).applyQuaternion(q);f.y=0;if(f.lengthSq()<1e-4)f.set(0,0,-1);f.normalize();
     MENU.m.position.copy(hp).addScaledVector(f,1.25);MENU.m.position.y=hp.y-.05;MENU.m.rotation.set(0,Math.atan2(-f.x,-f.z),0);MENU.m.visible=true;HUD.m.visible=false}
-  function closeMenu(){menuOn=false;MENU.m.visible=false;HUD.m.visible=!!session}
+  function closeMenu(){menuOn=false;mapOn=false;MAP.m.visible=false;MENU.m.visible=false;HUD.m.visible=!!session}
   let menuState='';
 
   // ---------- controllers ----------
@@ -97,6 +99,7 @@ const VR=(()=>{
     if(inMenu){
       for(const k of VK)keys[k]=false;AX.steer=0;
       if(!menuOn||menuState!==state){menuState=state;openMenu()}
+      if(mapOn){mapInput(dt,L,R,A,B,X,tR,tL,ly,ry,av(L,2));return}
       const ny=Math.abs(ly)>Math.abs(ry)?ly:ry;
       if(Math.abs(ny)<.35)navArm=true;else if(navArm&&Math.abs(ny)>.65){navArm=false;sel=(sel+(ny>0?1:-1)+items.length)%items.length;drawMenu();buzz(ny>0?L:R,.15,20)}
       const go=edge('A',A)|edge('X',X)|edge('tR',tR>.6)|edge('tL',tL>.6);
@@ -112,8 +115,9 @@ const VR=(()=>{
     // riding
     let st=dz(av(L,2));if(steerMode==='bars'&&canBars()){const b=barSteer(S,xrf);if(b!=null)st=clamp(st+b,-1,1)}
     AX.steer=st;
+    gestures(dt,S,xrf);
     keys.tuck=tR>.5||ly<-.6;keys.brake=tL>.5||ly>.6;keys.jump=gR>.5;keys.drift=gL>.5;
-    keys.whipL=X;keys.whipR=A;keys.manual=B||ry<-.6;keys.rewind=ry>.6;
+    keys.whipL=X;keys.whipR=A;keys.manual=B||ry<-.6||gest.manual;keys.rewind=ry>.6;if(gest.pole>0){gest.pole-=dt;if(P.v.length()<7)keys.tuck=true}
     if(state==='ride'){
       if(rClick){const Lf=nearLift();if(Lf)rideLift(Lf)}
       if(lClick){if(RACE)startRace(RACE.R);else if(mode==='endless')startMode('endless');else respawn(true)}
@@ -126,6 +130,54 @@ const VR=(()=>{
     lastState=state;
   }
 
+  // ---------- body gestures: pull the bars up to manual, swing your arms to pole on skis ----------
+  const gest={manual:false,base:null,pole:0,cool:0,prev:null};
+  const hp=new THREE.Vector3();
+  function handPos(s,xrf,rs){if(!s||!s.gripSpace)return null;const p=xrf.getPose(s.gripSpace,rs);if(!p)return null;const t=p.transform.position;return hp.set(t.x,t.y,t.z).applyMatrix4(base.matrix).clone()}
+  function gestures(dt,S,xrf){gest.manual=false;if(!xrf||state!=='ride')return;const rs=renderer.xr.getReferenceSpace(),l=handPos(S.L,xrf,rs),r=handPos(S.R,xrf,rs);if(!l||!r){gest.prev=null;return}
+    base.updateMatrix();const head=cam.position.clone().applyMatrix4(base.matrix),y=(l.y+r.y)/2-head.y,kind=STATS.kind;
+    if(kind==='bike'||kind==='scoot'){
+      // the resting height of your hands drifts slowly; a quick lift of both hands above it is a manual
+      if(gest.base==null)gest.base=y;const up=y-gest.base;if(up<.08)gest.base+=(y-gest.base)*Math.min(1,dt*.8);
+      gest.manual=up>.14&&Math.abs(l.y-r.y)<.18}
+    if(kind==='ski'&&gest.prev&&dt>0){gest.cool-=dt;
+      // forward is -z on the body; a hand sweeping back fast, below the shoulders, is a pole push
+      const vl=(l.z-gest.prev.l.z)/dt,vr=(r.z-gest.prev.r.z)/dt,low=y<-.25,sw=Math.max(vl,vr);
+      if(low&&sw>1.1&&gest.cool<=0&&P.onGround){gest.cool=.32;gest.pole=.35;const spd=P.v.length(),k=Math.max(0,1-spd/16)*Math.min(1.8,sw*.55)*(vl>.8&&vr>.8?1.3:1);
+        const f=spd>1?new THREE.Vector3(P.v.x,0,P.v.z).normalize():new THREE.Vector3(Math.sin(P.yaw),0,Math.cos(P.yaw));P.v.addScaledVector(f,k);buzz(vl>vr?S.L:S.R,.25,30)}}
+    gest.prev={l,r}}
+  // ---------- trail map panel ----------
+  const MAP=panel(1024,1024,1.2,1.2);MAP.m.renderOrder=1003;let mapOn=false,mapT=[],mcur={x:0,z:0},mzoom=1,mhot=null,mrot=0,mctr={x:0,z:0},mscale=1,mapDirty=true;
+  function openMap(){mapOn=true;MENU.m.visible=false;MAP.m.position.copy(MENU.m.position);MAP.m.rotation.copy(MENU.m.rotation);MAP.m.visible=true;
+    const home=RES.home||{x:0,z:0},pk=PEAKS&&PEAKS[0]||{x:home.x,z:home.z-1};mrot=-Math.PI/2-Math.atan2(pk.z-home.z,pk.x-home.x);
+    mapT=[];for(const L of LIFTS){const l=Math.hypot(L.T.x-L.B.x,L.T.z-L.B.z),dx=(L.T.x-L.B.x)/l,dz=(L.T.z-L.B.z)/l;mapT.push({n:'🚡 '+L.name,x:L.B.x,z:L.B.z,go:()=>travel(L.B.x-dx*8,L.B.z-dz*8,Math.atan2(dx,dz))})}
+    for(const v of VILLAGES)mapT.push({n:'🏠 '+v.name,x:v.x,z:v.z,go:()=>travel(v.x+20,v.z-80,Math.PI)});
+    for(const run of RUNS){const pa=world.paths&&world.paths[run.id];if(!pa)continue;const i=Math.min(5,pa.n-4);mapT.push({n:run.name,diff:run.diff,x:pa.xs[i],z:pa.zs[i],go:()=>travel(pa.xs[i],pa.zs[i],Math.atan2(pa.xs[i+3]-pa.xs[i],pa.zs[i+3]-pa.zs[i]))})}
+    const xs=BOUNDARY.map(p=>p[0]),zs=BOUNDARY.map(p=>p[1]);mctr={x:(Math.min(...xs)+Math.max(...xs))/2,z:(Math.min(...zs)+Math.max(...zs))/2};
+    let ext=0;for(const p of BOUNDARY){const[u,v]=rot(p[0]-mctr.x,p[1]-mctr.z);ext=Math.max(ext,Math.abs(u),Math.abs(v))}mscale=470/ext;mzoom=1;mcur={x:P.p.x,z:P.p.z};mapDirty=true;drawMap()}
+  function closeMap(){mapOn=false;MAP.m.visible=false;MENU.m.visible=true;buildItems();drawMenu()}
+  const rot=(x,z)=>{const c=Math.cos(mrot),s=Math.sin(mrot);return[x*c-z*s,x*s+z*c]};
+  const toM=(x,z)=>{const[u,v]=rot(x-mcur.x,z-mcur.z);return[512+u*mscale*mzoom,512+v*mscale*mzoom]};
+  function drawMap(){const x=MAP.x;x.clearRect(0,0,1024,1024);x.fillStyle='rgba(236,241,247,.97)';rr(x,4,4,1016,1016,36);x.fill();x.save();rr(x,4,4,1016,1016,36);x.clip();
+    x.fillStyle='rgba(205,220,236,1)';x.beginPath();BOUNDARY.forEach((p,i)=>{const[a,b]=toM(p[0],p[1]);i?x.lineTo(a,b):x.moveTo(a,b)});x.closePath();x.fill();
+    const C={green:'#2fb24a',blue:'#2d6fd6',black:'#111',double:'#111'};x.lineCap='round';
+    RUNS.forEach((run,i)=>{const r=ROUTES[i];if(!r)return;x.strokeStyle=C[run.diff]||'#2d6fd6';x.lineWidth=run.kind==='cat'?3:5;x.setLineDash(run.diff==='double'?[10,7]:[]);x.beginPath();r.forEach((p,k)=>{const[a,b]=toM(p[0],p[1]);k?x.lineTo(a,b):x.moveTo(a,b)});x.stroke()});x.setLineDash([]);
+    for(const L of LIFTS){const[a,b]=toM(L.B.x,L.B.z),[c,d]=toM(L.T.x,L.T.z);x.strokeStyle='#e8501a';x.lineWidth=4;x.beginPath();x.moveTo(a,b);x.lineTo(c,d);x.stroke();x.fillStyle='#e8501a';x.beginPath();x.arc(a,b,6,0,7);x.fill()}
+    for(const v of VILLAGES){const[a,b]=toM(v.x,v.z);x.fillStyle='#8a5a2b';x.fillRect(a-10,b-8,20,16)}
+    // you
+    {const[a,b]=toM(P.p.x,P.p.z),[c,d]=rot(Math.sin(P.yaw),Math.cos(P.yaw));x.fillStyle='#ff5a1f';x.strokeStyle='#fff';x.lineWidth=4;x.beginPath();x.moveTo(a+c*22,b+d*22);x.lineTo(a-d*11-c*8,b+c*11-d*8);x.lineTo(a+d*11-c*8,b-c*11-d*8);x.closePath();x.stroke();x.fill()}
+    // the spot the cursor is over
+    let best=null,bd=60/(mscale*mzoom);for(const t of mapT){const d=Math.hypot(t.x-mcur.x,t.z-mcur.z);if(d<bd){bd=d;best=t}}mhot=best;
+    x.strokeStyle='#121a26';x.lineWidth=3;x.beginPath();x.arc(512,512,16,0,7);x.moveTo(512,484);x.lineTo(512,500);x.moveTo(512,524);x.lineTo(512,540);x.moveTo(484,512);x.lineTo(500,512);x.moveTo(524,512);x.lineTo(540,512);x.stroke();
+    x.restore();x.textAlign='center';x.fillStyle='rgba(14,20,30,.9)';rr(x,40,30,944,70,22);x.fill();x.fillStyle='#fff';x.font='800 38px system-ui,sans-serif';x.fillText(best?best.n:RES.name+' trail map',512,78,900);
+    x.fillStyle='rgba(14,20,30,.85)';rr(x,40,930,944,62,20);x.fill();x.fillStyle='#d6dde8';x.font='600 25px system-ui,sans-serif';x.fillText(best?'A or trigger: go there · left stick: move · right stick: zoom · B: back':'Left stick: move · right stick: zoom · B: back',512,970,920);
+    MAP.t.needsUpdate=true;mapDirty=false}
+  function mapInput(dt,L,R,A,B,X,tR,tL,ly,ry,lx){const sp=600/(mscale*mzoom)*dt*2.2;const ix=Math.abs(lx)>.15?lx:0,iy=Math.abs(ly)>.15?ly:0;
+    if(ix||iy){const c=Math.cos(-mrot),s=Math.sin(-mrot);mcur.x+=(ix*c-iy*s)*sp;mcur.z+=(ix*s+iy*c)*sp;mapDirty=true}
+    if(Math.abs(ry)>.2){mzoom=clamp(mzoom*Math.exp(-ry*dt*1.6),.6,6);mapDirty=true}
+    if(mapDirty||Math.random()<.1)drawMap();
+    const go=edge('A',A)|edge('X',X)|edge('tR',tR>.6)|edge('tL',tL>.6);if(go&&mhot){buzz(R,.3,30);const t=mhot;mapOn=false;MAP.m.visible=false;closeMenu();t.go()}
+    if(edge('B',B))closeMap();edge('Y',false)}
   // ---------- each frame, just before drawing ----------
   function pre(dt,xrf){
     if(!session)return;
@@ -167,5 +219,5 @@ const VR=(()=>{
     if(navigator.xr&&navigator.xr.isSessionSupported)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok){if(t)t.hidden=false;if(p)p.hidden=false}}).catch(()=>{});
   }
   hook();
-  return{cam,input,pre,enter,exit,_test(s){session=s;XRON=!!s;if(s){camMode='fp';LODK=.55}else{XRON=false;LODK=1;AX.steer=null}},get on(){return !!session}};
+  return{cam,input,pre,enter,exit,buzz(v,ms){if(!session)return;const S=srcs();buzz(S.L,v,ms);buzz(S.R,v,ms)},_test(s){session=s;XRON=!!s;if(s){camMode='fp';LODK=.55}else{XRON=false;LODK=1;AX.steer=null}},get on(){return !!session}};
 })();

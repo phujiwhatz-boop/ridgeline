@@ -205,7 +205,9 @@ function step(dt){
   let hit=null;const px=P.p.x,pz=P.p.z;
   world.nearObstacles(px,pz,t=>{if(hit)return;if(t.roof){const o=world.roofAt(px,pz);if(o===t.roof&&P.prevY<o.eave-.3)hit=t;return}const dx=px-t.x,dz=pz-t.z,r=t.r||.6;if(dx*dx+dz*dz<r*r&&(P.onGround||P.p.y<world.Hbase(t.x,t.z)+(t.r>2?8:6)))hit=t});
   if(hit&&hit.r<.3){P.v.multiplyScalar(.985);hit=null}
-  if(hit){if(s>4.5){crash(hit.r>2?'Ran into a building':'Hit a tree');return}const dx=px-hit.x,dz=pz-hit.z,d=Math.hypot(dx,dz)||1,rr=hit.roof?Math.hypot(hit.roof.hx,hit.roof.hz)+.3:hit.r;P.p.x=hit.x+dx/d*rr;P.p.z=hit.z+dz/d*rr;if(hit.roof)P.p.y=world.H(P.p.x,P.p.z);P.v.multiplyScalar(.3)}
+  // trees still take you out; buildings just bump you off the wall
+  if(hit){const bld=!!hit.roof||hit.r>2;if(!bld&&s>4.5){crash('Hit a tree');return}const dx=px-hit.x,dz=pz-hit.z,d=Math.hypot(dx,dz)||1,rr=hit.roof?Math.hypot(hit.roof.hx,hit.roof.hz)+.3:hit.r;P.p.x=hit.x+dx/d*rr;P.p.z=hit.z+dz/d*rr;if(hit.roof)P.p.y=Math.max(P.p.y,world.H(P.p.x,P.p.z)-.01);
+    if(bld){const nx=dx/d,nz=dz/d,vn=P.v.x*nx+P.v.z*nz;if(vn<0){P.v.x-=nx*vn*1.25;P.v.z-=nz*vn*1.25}P.v.multiplyScalar(.75);if(-vn>4){thud(Math.min(14,-vn));if(typeof VR!=='undefined'&&VR.buzz)VR.buzz(.6,90)}}else P.v.multiplyScalar(.3)}
   for(const n of npcs){const dx=px-n.x,dz=pz-n.z;if(dx*dx+dz*dz<1.2&&P.p.y<world.H(n.x,n.z)+2&&s>4){crash('Collided with a skier');return}}
   // top-to-bottom run challenges + out of bounds
   if(mode==='fixed'){const r=world.runAt(px,pz);

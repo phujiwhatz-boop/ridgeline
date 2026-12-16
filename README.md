@@ -62,7 +62,9 @@ Open the game in the Quest Browser and press **Play in VR** on the title screen 
 - Right grip: jump (hold to load up) · Left grip: drift, and hold it with X / A for the second pair of tricks
 - X / A: tricks · B: manual · right stick back: rewind
 - Click the right stick at a lift to ride it (A skips to the top) · click the left stick to respawn
-- Y: VR menu (resume, respawn, handlebar steering for the ski bike and scooter, comfort vignette, exit VR)
+- Y: VR menu (resume, trail map with travel, switch vehicle, respawn, recenter, handlebar steering for the ski bike and scooter, comfort vignette, exit VR)
+- Ski bike and scooter: lift both hands up quickly to pull a manual
+- Skis: swing your arms back like a pole push to skate along on the flats
 
 ## Snowmass
 
