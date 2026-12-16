@@ -143,6 +143,13 @@ class FixedWorld{
           if(d<r){const c=Math.cos(d/r*Math.PI/2);m=Math.max(m,(.65+.55*h3)*c*c)}}}
       s+=f.A*m*e}return s}
   // rideable rooftops: pitched chalet roofs and flat station roofs are part of the ground
+  // footprint heights: lowest and highest snow under a w x d rectangle centred at x,z turned by ry
+  foot(x,z,ry,w,d){const ca=Math.cos(ry),sa=Math.sin(ry);let lo=1e9,hi=-1e9;for(const u of[-.5,0,.5])for(const v of[-.5,0,.5]){const px=x+u*w*ca+v*d*sa,pz=z-u*w*sa+v*d*ca,h=this.Hbase(px,pz);if(h<lo)lo=h;if(h>hi)hi=h}return{lo,hi}}
+  // a stone plinth under a building that fills the gap down to the snow on the downhill side
+  plinth(G,x,z,ry,w,d,y0,lo){if(y0-lo<.25)return;const hgt=y0-lo+.6,g=mergeParts([{g:UNIT_BOX,m:M4(0,-hgt/2+.05,0,0,0,0,w+.3,hgt,d+.3),c:C(0x8d8a84)}]);
+    const m=new THREE.Mesh(g,bldMat);m.position.set(x,y0,z);m.rotation.y=ry;m.castShadow=m.receiveShadow=true;G.add(m)}
+  // sign height: its posts stand on the lowest snow under the sign, so none hangs in the air
+  signY(x,z,ry,sc){const f=this.foot(x,z,ry,3.4*(sc||1),.3);return f.lo-.05}
   addRoof(o){o.ca=Math.cos(o.ry);o.sa=Math.sin(o.ry);o.hx=o.w/2+(o.ov||0);o.hz=o.d/2+(o.ovz||0);o.eave=o.y0+o.h;const R=Math.hypot(o.hx,o.hz);
     for(let a=Math.floor((o.x-R)/32);a<=Math.floor((o.x+R)/32);a++)for(let b=Math.floor((o.z-R)/32);b<=Math.floor((o.z+R)/32);b++){const k=a*100003+b;let L=this.roofIdx.get(k);if(!L)this.roofIdx.set(k,L=[]);L.push(o)}
     // keep trees off the roof
@@ -230,31 +237,31 @@ class FixedWorld{
       if(!items.length)continue;items.sort((a,b)=>a.d-b.d);items.length=Math.min(items.length,6);
       const px=ex.x+Math.cos(ex.yaw)*7,pz=ex.z-Math.sin(ex.yaw)*7;
       items.forEach(it=>it.yaw=Math.atan2(it.x-px,it.z-pz));
-      const sp=makeSignpost(items,L.name);sp.position.set(px,this.Hbase(px,pz)-.1,pz);sp.rotation.y=0;G.add(sp);this.buildings.push({x:px,z:pz,r:.3})}
+      const sp=makeSignpost(items,L.name);sp.position.set(px,this.foot(px,pz,0,.6,.6).lo-.05,pz);sp.rotation.y=0;G.add(sp);this.buildings.push({x:px,z:pz,r:.3})}
     // chevron arrows on the outside of big corners
     for(const run of RUNS){if(run.kind==='trail'||run.kind==='cat')continue;const pa=this.paths[run.id],sp=pa.len/pa.n,K=Math.max(3,Math.round(22/sp));let lastAt=-1e9;
       for(let i=K;i<pa.n-K;i++){const h1=Math.atan2(pa.xs[i]-pa.xs[i-K],pa.zs[i]-pa.zs[i-K]),h2=Math.atan2(pa.xs[i+K]-pa.xs[i],pa.zs[i+K]-pa.zs[i]);let dh=h2-h1;dh=Math.atan2(Math.sin(dh),Math.cos(dh));
         if(Math.abs(dh)<.85||i*sp-lastAt<90)continue;lastAt=i*sp;
         // outside of the turn: the side opposite the way the run bends; board faces riders coming down
         const dx=pa.xs[i]-pa.xs[i-K],dz=pa.zs[i]-pa.zs[i-K],L=Math.hypot(dx,dz)||1,turn=Math.sign(dh),o=run.w/2+2.5,s=-turn,x=pa.xs[i]+dz/L*s*o,z=pa.zs[i]-dx/L*s*o;
-        const c=makeChevron(-turn);c.position.set(x,this.Hbase(x,z)-.1,z);c.rotation.y=Math.atan2(-dx,-dz);G.add(c);this.buildings.push({x,z,r:.5})}}
+        const c=makeChevron(-turn);c.rotation.y=Math.atan2(-dx,-dz);c.position.set(x,this.signY(x,z,c.rotation.y,.6),z);G.add(c);this.buildings.push({x,z,r:.5})}}
     // small run markers along the way so you always know where you are
     for(const run of RUNS){const pa=this.paths[run.id];if(run.kind==='trail'||pa.n<10)continue;const step=Math.round(480/(pa.len/pa.n));
       for(let i=step;i<pa.n-step*.6;i+=step){const dx=pa.xs[i+1]-pa.xs[i],dz=pa.zs[i+1]-pa.zs[i],L=Math.hypot(dx,dz)||1,o=run.w/2+3,sx=pa.xs[i]-dz/L*o,sz=pa.zs[i]+dx/L*o;
-        const s=makeSign(run.name,run.diff,'');s.scale.setScalar(.55);s.position.set(sx,this.Hbase(sx,sz)-.1,sz);s.rotation.y=Math.atan2(-dx,-dz);G.add(s)}}
+        const s=makeSign(run.name,run.diff,'');s.scale.setScalar(.55);s.rotation.y=Math.atan2(-dx,-dz);s.position.set(sx,this.signY(sx,sz,s.rotation.y,.55),sz);G.add(s)}}
     // lake
     for(const lk of[].concat(RES.lake||[])){const g=new THREE.CircleGeometry(1,64);g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:C(0x3f6f9a),roughness:.15,metalness:.3,transparent:true,opacity:.92}));
       m.scale.set(lk.rx,1,lk.rz);m.position.set(lk.x,lk.y??-2,lk.z);G.add(m)}
     // village
     const r=rng(99),walls=[C(0x8a5a3a),C(0x9c6b45),C(0x7a4b30),C(0xb08560)];
     const spots=RES.huts||[];
-    spots.forEach(([x,z,w,d,h],i)=>{const m=new THREE.Mesh(chaletGeo(w,d,h,walls[i%4]),bldMat),y0=this.Hbase(x,z)-.2;m.position.set(x,y0,z);m.rotation.y=(r()-.5)*.5+(i%2?Math.PI/2:0);m.castShadow=true;m.receiveShadow=true;G.add(m);
+    spots.forEach(([x,z,w,d,h],i)=>{const ry0=(r()-.5)*.5+(i%2?Math.PI/2:0),fo=this.foot(x,z,ry0,w,d),m=new THREE.Mesh(chaletGeo(w,d,h,walls[i%4]),bldMat),y0=fo.hi-.25;this.plinth(G,x,z,ry0,w,d,y0,fo.lo);m.position.set(x,y0,z);m.rotation.y=ry0;m.castShadow=true;m.receiveShadow=true;G.add(m);
       const rf=this.addRoof({x,z,ry:m.rotation.y,w,d,h,y0,ov:.6,ovz:.6});this.buildings.push({x,z,r:Math.max(w,d)*.6,roof:rf})});
     this.buildRampHuts(G,walls);
     this.buildExtras(G);
-    {const m=new THREE.Mesh(chaletGeo(13,10,6,C(0xffd400)),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6,emissive:0x5a4200}));const y0=this.Hbase(SHOP.x,SHOP.z+12)-.2;m.position.set(SHOP.x,y0,SHOP.z+12);m.castShadow=true;m.receiveShadow=true;G.add(m);this.buildings.push({x:SHOP.x,z:SHOP.z+12,r:7.8,roof:this.addRoof({x:SHOP.x,z:SHOP.z+12,ry:0,w:13,d:10,h:6,y0,ov:.6,ovz:.6})});
-      const s=makeSign('Yelo Shak Tuning','none','Garage · press Enter');s.position.set(SHOP.x+9,this.Hbase(SHOP.x+9,SHOP.z+3),SHOP.z+3);s.rotation.y=Math.PI*1.1;s.scale.setScalar(1.5);G.add(s)}
-    for(const[t,sub,x,z,sc]of RES.signs||[]){const s=makeSign(t,'none',sub);s.position.set(x,this.Hbase(x,z),z);s.rotation.y=Math.PI*.9;s.scale.setScalar(sc||1.5);G.add(s)}
+    {const m=new THREE.Mesh(chaletGeo(13,10,6,C(0xffd400)),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6,emissive:0x5a4200}));const fo=this.foot(SHOP.x,SHOP.z+12,0,13,10),y0=fo.hi-.25;this.plinth(G,SHOP.x,SHOP.z+12,0,13,10,y0,fo.lo);m.position.set(SHOP.x,y0,SHOP.z+12);m.castShadow=true;m.receiveShadow=true;G.add(m);this.buildings.push({x:SHOP.x,z:SHOP.z+12,r:7.8,roof:this.addRoof({x:SHOP.x,z:SHOP.z+12,ry:0,w:13,d:10,h:6,y0,ov:.6,ovz:.6})});
+      const s=makeSign('Yelo Shak Tuning','none','Garage · press Enter');s.rotation.y=Math.PI*1.1;s.position.set(SHOP.x+9,this.signY(SHOP.x+9,SHOP.z+3,s.rotation.y,1.5),SHOP.z+3);s.scale.setScalar(1.5);G.add(s)}
+    for(const[t,sub,x,z,sc]of RES.signs||[]){const s=makeSign(t,'none',sub);s.rotation.y=Math.PI*.9;s.position.set(x,this.signY(x,z,s.rotation.y,sc||1.5),z);s.scale.setScalar(sc||1.5);G.add(s)}
   }
   // more buildings, different kinds: a base lodge, condos, A-frames, a kiosk and a shed around each village; a patrol hut and a tower at the top; restaurants up the mountain
   buildExtras(G){if(RES.noExtras)return;const r=rng(4242+(RES.id||'').length*31),parts=[],me=this;
@@ -267,8 +274,8 @@ class FixedWorld{
         const k=me.cell(x,z);if(me.pd[k]<R+10)continue;if(liftD(x,z)<R+16)continue;if(Math.hypot(x-SHOP.x,z-SHOP.z)<R+20)continue;
         if(me.buildings.some(b=>Math.hypot(b.x-x,b.z-z)<b.r+R+5))continue;
         let lo=1e9,hi=-1e9;for(const[u,v]of[[0,0],[1,1],[1,-1],[-1,1],[-1,-1]]){const h=me.Hbase(x+u*B.w/2,z+v*B.d/2);lo=Math.min(lo,h);hi=Math.max(hi,h)}
-        if(hi-lo>1.6+R*.12)continue;return{x,z,y0:lo-.15,ry:Math.atan2(cx-x,cz-z)+(r()<.5?0:Math.PI/2)*0}}return null}
-    function place(B,at){if(!at)return false;const m=M4(at.x,at.y0,at.z,0,at.ry,0);parts.push({g:B.g,m});
+        if(hi-lo>1.6+R*.12)continue;return{x,z,y0:hi-.3,lo,ry:Math.atan2(cx-x,cz-z)+(r()<.5?0:Math.PI/2)*0}}return null}
+    function place(B,at){if(!at)return false;const m=M4(at.x,at.y0,at.z,0,at.ry,0);parts.push({g:B.g,m});if(at.lo!=null&&at.y0-at.lo>.25){const hg=at.y0-at.lo+.6;parts.push({g:UNIT_BOX,m:M4(at.x,at.y0-hg/2+.05,at.z,0,at.ry,0,B.w+.3,hg,B.d+.3),c:C(0x8d8a84)})}
       if(B.flat){const rf=me.addRoof({x:at.x,z:at.z,ry:at.ry,w:B.w,d:B.d,h:B.h,y0:at.y0,flat:true});me.buildings.push({x:at.x,z:at.z,r:B.r,roof:rf})}
       else{me.buildings.push({x:at.x,z:at.z,r:B.r});const ca=Math.cos(at.ry),sa=Math.sin(at.ry);for(let u=-B.w/2;u<=B.w/2;u+=3)for(let v=-B.d/2;v<=B.d/2;v+=3)me.free[me.cell(at.x+u*ca+v*sa,at.z-u*sa+v*ca)]=1}return true}
     VILLAGES.forEach((v,vi)=>{const big=vi===0,R0=Math.max(v.hw,v.hd);
@@ -293,7 +300,7 @@ class FixedWorld{
       if(!inPoly(x,z,BOUNDARY)||[[0,0],[-fx*20,-fz*20],[-fx*40,-fz*40],[fx*8,fz*8]].some(([a,b])=>this.pd[this.cell(x+a,z+b)]<9))continue;
       if(LIFTS.some(L=>{const lx=L.T.x-L.B.x,lz=L.T.z-L.B.z,l2=lx*lx+lz*lz,t=clamp(((x-L.B.x)*lx+(z-L.B.z)*lz)/l2,0,1);return Math.hypot(x-L.B.x-lx*t,z-L.B.z-lz*t)<40})||this.buildings.some(b=>Math.hypot(b.x-x,b.z-z)<30))continue;
       // ridge across the fall line: local +x points downhill along the run
-      const ry=Math.atan2(-fz,fx),y0=this.Hbase(x,z)-.4,m=new THREE.Mesh(chaletGeo(w,d,h,walls[made%4]),bldMat);m.position.set(x,y0,z);m.rotation.y=ry;m.castShadow=true;m.receiveShadow=true;G.add(m);
+      const ry=Math.atan2(-fz,fx),fo=this.foot(x,z,ry,w,d),y0=fo.hi-.3,m=new THREE.Mesh(chaletGeo(w,d,h,walls[made%4]),bldMat);this.plinth(G,x,z,ry,w,d,y0,fo.lo);m.position.set(x,y0,z);m.rotation.y=ry;m.castShadow=true;m.receiveShadow=true;G.add(m);
       const rf=this.addRoof({x,z,ry,w,d,h,y0,ov:.6,ovz:.6});this.buildings.push({x,z,r:Math.max(w,d)*.6,roof:rf});
       const lx=x-fx*(w/2+.6),lz=z-fz*(w/2+.6),kh=Math.max(1.2,y0+h-.12-this.Hbase(lx,lz)),k={id:1000+made,park:-1,x:lx,z:lz,dx:fx,dz:fz,h:kh,len:Math.max(12,kh*3),hw:d/2,size:'Roof'};
       this.kickers.push(k);G.add(makeKickerMesh(k,this.H,this.Hbase));for(let u=0;u<k.len;u+=3)for(let q=-k.hw;q<=k.hw;q+=3)this.free[this.cell(lx-fx*u-fz*q,lz-fz*u+fx*q)]=1;
@@ -310,7 +317,7 @@ class FixedWorld{
         for(const s of[-1,1]){const r=new THREE.Mesh(rg,rail);r.position.set(x+perp.x*s*.75,y+.12,z+perp.z*s*.75);r.scale.z=len/NS+.05;r.rotation.set(0,yaw,0);r.rotateX(pitch);G.add(r)}}
       {const roof=new THREE.Mesh(new THREE.BoxGeometry(2.6,.15,4),rail);roof.position.set(B.x+dir.x*2,ter[0]+2.6,B.z+dir.z*2);roof.rotation.y=yaw;G.add(roof);
         for(const s of[-1,1])for(const e of[0,4]){const p=new THREE.Mesh(new THREE.BoxGeometry(.12,2.6,.12),M(0x6b4a33,.9));p.position.set(B.x+dir.x*e+perp.x*s*1.2,ter[0]+1.3,B.z+dir.z*e+perp.z*s*1.2);G.add(p)}}
-      const s=makeSign(L.name,'none','Magic carpet · press Enter');s.position.set(B.x+perp.x*4,this.Hbase(B.x+perp.x*4,B.z+perp.z*4),B.z+perp.z*4);s.rotation.y=yaw+Math.PI;G.add(s);
+      const s=makeSign(L.name,'none','Magic carpet · press Enter');s.rotation.y=yaw+Math.PI;s.position.set(B.x+perp.x*4,this.signY(B.x+perp.x*4,B.z+perp.z*4,s.rotation.y,1),B.z+perp.z*4);G.add(s);
       return{...L,dir,perp,len,up:[],dn:[],cumUp:[0],cumDn:[0],chairs:null,n:0,yaw,ter,NS,surf:true};
     }
     // cable: straight spans between towers with a little sag; towers are added where the cable gets too close to the snow
@@ -337,11 +344,11 @@ class FixedWorld{
     const n=Math.max(8,Math.round(len/(type==='gondola'?70:surf?22:38))),chairs=new THREE.InstancedMesh(geo,vcSmooth,n);chairs.frustumCulled=false;chairs.castShadow=true;G.add(chairs);
     let riders=null;if(!surf&&type!=='gondola'){const st=type==='chair6'?6:type==='chair4'?4:2;riders=[0,1,2].map(sd=>{const im=new THREE.InstancedMesh(riderGeoW(st,sd+L.id),vcSmooth,n);im.frustumCulled=false;im.castShadow=true;G.add(im);return im})}
     let own=null;if(type!=='carpet'){own=new THREE.Mesh(geo,vcSmooth);own.visible=false;own.castShadow=true;G.add(own)}
-    for(const top of[false,true]){const p=top?T:B,m=new THREE.Mesh(stationGeo(top),vcSmooth);m.position.set(p.x,this.Hbase(p.x,p.z),p.z);m.rotation.y=yaw;const sc=surf?.45:type==='gondola'?1.3:type==='chair2'?.8:1;m.scale.set(sc,sc,sc);m.castShadow=true;m.receiveShadow=true;G.add(m);
+    for(const top of[false,true]){const p=top?T:B,m=new THREE.Mesh(stationGeo(top),vcSmooth);m.position.set(p.x,this.Hbase(p.x,p.z),p.z);m.rotation.y=yaw;const sc=surf?.45:type==='gondola'?1.3:type==='chair2'?.8:1;m.scale.set(sc,sc,sc);m.castShadow=true;m.receiveShadow=true;G.add(m);{const fo=this.foot(p.x,p.z,yaw,10.6*sc,9*sc);this.plinth(G,p.x,p.z,yaw,10.6*sc,9*sc,this.Hbase(p.x,p.z)+.05,fo.lo)}
       const rf=this.addRoof({x:p.x,z:p.z,ry:yaw,w:10.6*sc,d:9*sc,h:6.07*sc,y0:this.Hbase(p.x,p.z),flat:true});this.buildings.push({x:p.x,z:p.z,r:5.2*sc,roof:rf})}
     const label={gondola:'Gondola',chair6:'Six-seat chairlift',chair4:'Quad chairlift',chair2:'Double chairlift',tbar:'T-bar'}[type];
-    const s=makeSign(L.name,'none',(L.both?'Gondola to '+L.link:label)+' · press Enter');const sx=B.x+perp.x*9+dir.x*12,sz=B.z+perp.z*9+dir.z*12;s.position.set(sx,this.Hbase(sx,sz),sz);s.rotation.y=yaw+Math.PI+.4;G.add(s);
-    if(L.both){const s2=makeSign(L.name,'none','Gondola to '+RES.mainVillage+' · press Enter');const tx=T.x+perp.x*9-dir.x*12,tz=T.z+perp.z*9-dir.z*12;s2.position.set(tx,this.Hbase(tx,tz),tz);s2.rotation.y=yaw+.4;G.add(s2)}
+    const s=makeSign(L.name,'none',(L.both?'Gondola to '+L.link:label)+' · press Enter');const sx=B.x+perp.x*9+dir.x*12,sz=B.z+perp.z*9+dir.z*12;s.rotation.y=yaw+Math.PI+.4;s.position.set(sx,this.signY(sx,sz,s.rotation.y,1),sz);G.add(s);
+    if(L.both){const s2=makeSign(L.name,'none','Gondola to '+RES.mainVillage+' · press Enter');const tx=T.x+perp.x*9-dir.x*12,tz=T.z+perp.z*9-dir.z*12;s2.rotation.y=yaw+.4;s2.position.set(tx,this.signY(tx,tz,s2.rotation.y,1),tz);G.add(s2)}
     return{...L,own,dir,perp,len,up,dn,cumUp:this.cum(up),cumDn:this.cum(dn),chairs,riders,n,yaw,ter,NS,surf};
   }
   cum(pts){const c=[0];for(let i=1;i<pts.length;i++)c.push(c[i-1]+pts[i].distanceTo(pts[i-1]));return c}
