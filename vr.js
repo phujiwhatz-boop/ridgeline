@@ -3,7 +3,10 @@
 // The game camera acts as the rider's body: it sits at the eye, faces the way you ride and keeps the horizon level.
 // The headset camera hangs off it, so you can look around freely while the bike carries you.
 const VR=(()=>{
-  const cam=new THREE.PerspectiveCamera(72,1,.05,7000);camera.add(cam);
+  const cam=new THREE.PerspectiveCamera(72,1,.05,7000);
+  // base cancels out where your real head is, so 'recenter' puts your eyes exactly at the rider's eyes
+  const base=new THREE.Group();camera.add(base);base.add(cam);let needCenter=false;
+  function recenter(){const e=new THREE.Euler().setFromQuaternion(cam.quaternion,'YXZ'),y=e.y;base.rotation.set(0,-y,0);base.position.copy(cam.position).applyAxisAngle(new THREE.Vector3(0,1,0),-y).negate();base.updateMatrix()}
   const ls=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}},ss_=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
   let session=null,steerMode=ls('rl2-vrsteer','stick'),vigOn=ls('rl2-vrvig','on')==='on';
   const saved={};
@@ -48,7 +51,7 @@ const VR=(()=>{
       {t:'Resume',f:()=>{closeMenu();pause(false)}},
       {t:'Respawn',f:()=>{closeMenu();pause(false);if(RACE)startRace(RACE.R);else if(mode==='endless')startMode('endless');else respawn(true)}}];
       if(canBars())items.push({t:'Steering: '+(steerMode==='bars'?'Handlebars (twist controllers)':'Thumbstick'),f:()=>{steerMode=steerMode==='bars'?'stick':'bars';ss_('rl2-vrsteer',steerMode);buildItems();drawMenu()}});
-      items.push({t:'Comfort vignette: '+(vigOn?'On':'Off'),f:()=>{vigOn=!vigOn;ss_('rl2-vrvig',vigOn?'on':'off');buildItems();drawMenu()}});
+      items.splice(2,0,{t:'Recenter view (puts you on the bike)',f:()=>{needCenter=true;closeMenu();pause(false)}});items.push({t:'Comfort vignette: '+(vigOn?'On':'Off'),f:()=>{vigOn=!vigOn;ss_('rl2-vrvig',vigOn?'on':'off');buildItems();drawMenu()}});
       items.push({t:'Exit VR',f:exit})}
     else if(state==='over'){menuTitle='Run over';menuNote=$('crashMsg').textContent||'';items=[{t:'Ride again',f:()=>{closeMenu();startMode('endless')}},{t:'Exit VR',f:exit}]}
     else if(state==='title'){menuTitle='Ridgeline';menuNote='Pick a mountain on the screen after leaving VR, or ride the current one.';items=[{t:'Ride '+(RES.name||'the resort'),f:()=>{if(!fixedWorld||!fixedWorld.ready)return;closeMenu();startMode('fixed')}},{t:'Exit VR',f:exit}]}
@@ -63,8 +66,8 @@ const VR=(()=>{
     MENU.t.needsUpdate=true}
   function openMenu(){menuOn=true;sel=0;buildItems();drawMenu();
     // put it where you're looking
-    const q=cam.quaternion,f=new THREE.Vector3(0,0,-1).applyQuaternion(q);f.y=0;if(f.lengthSq()<1e-4)f.set(0,0,-1);f.normalize();
-    MENU.m.position.copy(cam.position).addScaledVector(f,1.25);MENU.m.position.y=cam.position.y-.05;MENU.m.rotation.set(0,Math.atan2(-f.x,-f.z),0);MENU.m.visible=true;HUD.m.visible=false}
+    base.updateMatrix();const hp=cam.position.clone().applyMatrix4(base.matrix),q=cam.quaternion.clone().premultiply(base.quaternion),f=new THREE.Vector3(0,0,-1).applyQuaternion(q);f.y=0;if(f.lengthSq()<1e-4)f.set(0,0,-1);f.normalize();
+    MENU.m.position.copy(hp).addScaledVector(f,1.25);MENU.m.position.y=hp.y-.05;MENU.m.rotation.set(0,Math.atan2(-f.x,-f.z),0);MENU.m.visible=true;HUD.m.visible=false}
   function closeMenu(){menuOn=false;MENU.m.visible=false;HUD.m.visible=!!session}
   let menuState='';
 
@@ -126,7 +129,7 @@ const VR=(()=>{
   // ---------- each frame, just before drawing ----------
   function pre(dt,xrf){
     if(!session)return;
-    if(xrf){const p=xrf.getViewerPose(renderer.xr.getReferenceSpace());if(p){const t=p.transform;cam.position.set(t.position.x,t.position.y,t.position.z);cam.quaternion.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w)}}
+    if(xrf){const p=xrf.getViewerPose(renderer.xr.getReferenceSpace());if(p){const t=p.transform;cam.position.set(t.position.x,t.position.y,t.position.z);cam.quaternion.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w);if(needCenter){needCenter=false;recenter()}}}
     const riding=state==='ride'||state==='crash'||state==='lift';
     if(!menuOn)HUD.m.visible=riding;
     if(riding){hudT-=dt;if(hudT<=0){hudT=.1;drawHud()}}
@@ -141,11 +144,12 @@ const VR=(()=>{
       s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']})}catch(e){toast('Could not start VR: '+(e&&e.message||e));return}
     session=s;s.addEventListener('end',onEnd);
     try{await renderer.xr.setSession(s)}catch(e){toast('Could not start VR');session=null;return}
+    try{const rs=renderer.xr.getReferenceSpace();if(rs&&rs.addEventListener)rs.addEventListener('reset',()=>{needCenter=true})}catch(e){}
     try{const bl=s.renderState.baseLayer;if(bl&&'fixedFoveation' in bl)bl.fixedFoveation=1}catch(e){}
     XRON=true;saved.cam=camMode;camMode='fp';try{document.exitPointerLock()}catch(e){}
     LODK=.55;FOGK=1.8;scene.fog.density*=1.8;if(world)world.propAt=null;
     saved.shadow=sun.shadow.mapSize.x;if(saved.shadow>1024){sun.shadow.mapSize.set(1024,1024);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
-    introT=10;hudKey='';for(const k in prev)prev[k]=true;lastState=state;
+    introT=10;needCenter=true;hudKey='';for(const k in prev)prev[k]=true;lastState=state;
     if(state==='paused')pause(false);
   }
   function exit(){if(session)session.end().catch(()=>{})}

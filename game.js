@@ -504,7 +504,7 @@ function updateCamera(dt){
   const cb=cockpit.root;cb.visible=state==='ride';
   steerA+=((P.onGround?(P.mode==='hockey'?-P.hockeySide*.15:-P.lean*.32):0)-steerA)*Math.min(1,dt*12);
   if(cb.visible){const vt=tilt;cb.position.set(0,0,0);cb.rotation.set(0,0,0);posePlayer(cockpit,dt);cb.updateMatrixWorld(true);
-    const E=cockpit.R.head.getWorldPosition(tmp2);camera.worldToLocal(E);E.add(tmp.set(0,.08,{skate:.12,board:.12,ski:.15}[STATS.kind]||.5));eyeY=E.y;
+    const E=cockpit.R.head.getWorldPosition(tmp2);camera.worldToLocal(E);E.add(XRON?tmp.set(0,.06,-.03):tmp.set(0,.08,{skate:.12,board:.12,ski:.15}[STATS.kind]||.5));eyeY=E.y;
     if(XRON){cb.rotation.set(0,0,0);cb.position.copy(E).negate()}else{E.applyAxisAngle(XAX,vt);cb.rotation.set(vt,0,0);cb.position.copy(E).negate()}}
   // turn your head with the mouse; the bike stays put
   if(mouseLook(dt)&&cb.visible){const qi=mlQ.clone().invert();cb.position.applyQuaternion(qi);cb.quaternion.premultiply(qi)}
