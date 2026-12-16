@@ -32,7 +32,7 @@ const VR=(()=>{
     const spd=P.v.length(),z=world&&world.zone?world.zone(P.p.x,P.p.z):{name:''},tr=$('trick'),pr=$('prompt'),to=$('toast'),cm=$('crashMsg');
     const trick=tr.classList.contains('on')?tr.textContent:'',msg=cm.classList.contains('on')?cm.textContent:to.classList.contains('on')?to.textContent:pr.classList.contains('on')?vrText(pr.textContent):'';
     const ch=window.MP&&MP.active&&MP.chat&&MP.chat.length?MP.chat[MP.chat.length-1]:null;if(ch!==lastChat){lastChat=ch;chatT=8}const chatTxt=ch&&chatT>0?(ch.from?ch.from+': ':'')+ch.txt:'';
-    const intro=introT>0&&handsMode?'Pinch right: go · left: brake · both: jump or ride a lift · steer with your hands · Menu: point at ☰ and pinch, or raise both hands above your head':introT>0?'Left stick steer · Right trigger go · Left trigger brake · Right grip jump · X / A tricks (hold left grip for more) · Y menu':'';
+    const intro=introT>0&&handsMode?'Pinch right: go · left: brake · both: jump or ride a lift · steer with your hands · Menu: tap the orange ☰ on your left wrist, then tap a choice':introT>0?'Left stick steer · Right trigger go · Left trigger brake · Right grip jump · X / A tricks (hold left grip for more) · Y menu':'';
     const key=[uSpd(spd),uSpdL(),z.name,trick,msg,intro,state,chatTxt,talkOn].join('|');if(key===hudKey)return;hudKey=key;
     const x=HUD.x,W=1024;x.clearRect(0,0,W,360);
     x.fillStyle='rgba(12,18,28,.55)';rr(x,8,8,330,120,26);x.fill();
@@ -81,7 +81,8 @@ const VR=(()=>{
   function openMenu(){menuOn=true;sel=0;buildItems();drawMenu();
     // put it where you're looking
     base.updateMatrix();const hp=cam.position.clone().applyMatrix4(base.matrix),q=cam.quaternion.clone().premultiply(base.quaternion),f=new THREE.Vector3(0,0,-1).applyQuaternion(q);f.y=0;if(f.lengthSq()<1e-4)f.set(0,0,-1);f.normalize();
-    MENU.m.position.copy(hp).addScaledVector(f,1.25);MENU.m.position.y=hp.y-.05;MENU.m.rotation.set(0,Math.atan2(-f.x,-f.z),0);MENU.m.visible=true;HUD.m.visible=false}
+    const near=handsMode,dist=near?.5:1.25;MENU.m.scale.setScalar(near?.42:1);MAP.m.scale.setScalar(near?.45:1);
+    MENU.m.position.copy(hp).addScaledVector(f,dist);MENU.m.position.y=hp.y-(near?.22:.05);MENU.m.rotation.set(near?-.35:0,Math.atan2(-f.x,-f.z),0,'YXZ');MENU.m.visible=true;HUD.m.visible=false}
   function closeMenu(){menuOn=false;mapOn=false;MAP.m.visible=false;if(typeof laser!=='undefined')laser.visible=false;MENU.m.visible=false;HUD.m.visible=!!session}
   let menuState='';
 
@@ -236,6 +237,7 @@ const VR=(()=>{
   function hands(){const o={L:null,R:null};if(!session)return o;for(const s of session.inputSources){if(!s.hand)continue;if(s.handedness==='left')o.L=s;else if(s.handedness==='right')o.R=s}return o}
   function handsInput(dt,xrf,Hd){if(!handsMode){handsMode=true;introT=12;hudKey=''}
     fingerPinch(xrf,Hd);const pl=pinch.left||fp.left,pr=pinch.right||fp.right;
+    touchInput(xrf,Hd);
     const inMenu=!(state==='ride'||state==='lift'||state==='crash');
     if(inMenu){for(const k of VK)keys[k]=false;AX.steer=0;if(!menuOn||menuState!==state){menuState=state;openMenu()}
       // show where your hand points and light up that item (on Quest you point; on Vision Pro you look)
@@ -268,12 +270,30 @@ const VR=(()=>{
     if(mapOn){const h=rayHit(pose,MAP.m,1.2,1.2,1024,1024);if(h){lastAct=now;goTo(fromM(h.px,h.py));return true}return false}
     if(menuOn){const h=rayHit(pose,MENU.m,1.02,1,1024,1000);if(h){const i=itemRects.findIndex(([a,b])=>h.py>=a&&h.py<=b);if(i>=0&&items[i]){lastAct=now;sel=i;drawMenu();items[i].f();return true}}return false}
     const h=rayHit(pose,HUD.m,.78,.274,1024,360);if(h&&h.px>1024-210&&h.py>280&&(state==='ride'||state==='lift')){lastAct=now;pause(true);return true}return false}
+  // ---------- touch controls for hands: a ☰ button on your left wrist, and poke menu items with a fingertip ----------
+  const WB=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle='#ff5a1f';x.beginPath();x.arc(64,64,60,0,7);x.fill();x.fillStyle='#fff';for(const y of[40,62,84])x.fillRect(32,y,64,9);
+    const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;const m=new THREE.Mesh(new THREE.CircleGeometry(.03,24),new THREE.MeshBasicMaterial({map:t,transparent:true,depthTest:false,toneMapped:false,fog:false}));m.renderOrder=1005;m.visible=false;camera.add(m);return m})();
+  const tipP=new THREE.Vector3();let pokeArm={},wbArm=true;
+  function tip(src,xrf,rs){if(!src||!src.hand)return null;const j=src.hand.get('index-finger-tip');if(!j)return null;const p=xrf.getJointPose(j,rs);if(!p)return null;const t=p.transform.position;base.updateMatrix();return tipP.set(t.x,t.y,t.z).applyMatrix4(base.matrix).clone()}
+  function touchPanel(pt,mesh,pw,ph,cw,ch){if(!mesh.visible)return null;const loc=pt.clone().sub(mesh.position).applyQuaternion(tq2.copy(mesh.quaternion).invert());
+    const px=(loc.x/(pw*mesh.scale.x)+.5)*cw,py=(.5-loc.y/(ph*mesh.scale.y))*ch;return px>=0&&py>=0&&px<=cw&&py<=ch?{px,py,z:loc.z}:null}
+  function touchInput(xrf,Hd){if(!xrf||!xrf.getJointPose)return;const rs=renderer.xr.getReferenceSpace(),lw=handPos(Hd.L,xrf,rs),rt=tip(Hd.R,xrf,rs),lt=tip(Hd.L,xrf,rs);
+    // the wrist button rides on top of your left wrist while you play
+    const riding=state==='ride'||state==='lift';WB.visible=!!(lw&&riding&&!menuOn);
+    if(WB.visible){WB.position.copy(lw).add(new THREE.Vector3(0,.07,0));WB.quaternion.copy(cam.quaternion).premultiply(base.quaternion);
+      if(rt){const d=rt.distanceTo(WB.position);if(d<.045&&wbArm){wbArm=false;buzz(Hd.R,.3,30);pause(true)}if(d>.08)wbArm=true}}
+    // poke the menu or the map with either index finger
+    for(const[k,t]of[['L',lt],['R',rt]]){if(!t)continue;let h=null,which=null;if(mapOn){h=touchPanel(t,MAP.m,1.2,1.2,1024,1024);which='map'}else if(menuOn){h=touchPanel(t,MENU.m,1.02,1,1024,1000);which='menu'}
+      const inside=h&&Math.abs(h.z)<.025;if(inside&&pokeArm[k]!==false){pokeArm[k]=false;const now=performance.now();if(now-lastAct<350)continue;lastAct=now;
+        if(which==='map')goTo(fromM(h.px,h.py));else{const i=itemRects.findIndex(([a,b])=>h.py>=a&&h.py<=b);if(i>=0&&items[i]){sel=i;drawMenu();items[i].f()}}}
+      else if(!h||Math.abs(h.z)>.05)pokeArm[k]=true;
+      if(h&&which==='menu'&&Math.abs(h.z)<.12){const i=itemRects.findIndex(([a,b])=>h.py>=a&&h.py<=b);if(i>=0&&i!==sel){sel=i;drawMenu()}}}}
   // a pinch or trigger while looking/pointing at a panel presses what's there
   const rq2=new THREE.Quaternion(),rd2=new THREE.Vector3(),ro2=new THREE.Vector3(),pn2=new THREE.Vector3(),tq2=new THREE.Quaternion();
   function rayHit(pose,mesh,pw,ph,cw,ch){if(!mesh.visible)return null;base.updateMatrix();const t=pose.transform;ro2.set(t.position.x,t.position.y,t.position.z).applyMatrix4(base.matrix);
     rq2.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w).premultiply(base.quaternion);rd2.set(0,0,-1).applyQuaternion(rq2);
     mesh.updateMatrix();const q=mesh.quaternion;pn2.set(0,0,1).applyQuaternion(q);const den=rd2.dot(pn2);if(Math.abs(den)<1e-4)return null;const k=mesh.position.clone().sub(ro2).dot(pn2)/den;if(k<=0)return null;
-    const loc=ro2.clone().addScaledVector(rd2,k).sub(mesh.position).applyQuaternion(tq2.copy(q).invert()),px=(loc.x/pw+.5)*cw,py=(.5-loc.y/ph)*ch;return px>=0&&py>=0&&px<=cw&&py<=ch?{px,py}:null}
+    const loc=ro2.clone().addScaledVector(rd2,k).sub(mesh.position).applyQuaternion(tq2.copy(q).invert()),px=(loc.x/(pw*mesh.scale.x)+.5)*cw,py=(.5-loc.y/(ph*mesh.scale.y))*ch;return px>=0&&py>=0&&px<=cw&&py<=ch?{px,py}:null}
   function showLaser(pose,mesh){const t=pose.transform;ro2.set(t.position.x,t.position.y,t.position.z).applyMatrix4(base.matrix);rq2.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w).premultiply(base.quaternion);rd2.set(0,0,-1).applyQuaternion(rq2);
     pn2.set(0,0,1).applyQuaternion(mesh.quaternion);const den=rd2.dot(pn2),k=Math.abs(den)<1e-4?1:mesh.position.clone().sub(ro2).dot(pn2)/den,a=laserG.attributes.position;a.setXYZ(0,ro2.x,ro2.y,ro2.z);a.setXYZ(1,ro2.x+rd2.x*k,ro2.y+rd2.y*k,ro2.z+rd2.z*k);a.needsUpdate=true;laser.visible=true}
   function onSelect(e){const f=e.frame,src=e.inputSource;if(!f||!src.targetRaySpace||(src.gamepad&&!src.hand))return; // controllers use their own buttons for menusconst pose=f.getPose(src.targetRaySpace,renderer.xr.getReferenceSpace());if(!pose)return;
@@ -319,7 +339,7 @@ const VR=(()=>{
   function onEnd(){
     session=null;XRON=false;camMode=saved.cam||camMode;LODK=1;scene.fog.density/=FOGK;FOGK=1;if(world)world.propAt=null;
     if(saved.shadow&&saved.shadow>1024){sun.shadow.mapSize.set(saved.shadow,saved.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
-    sky.scale.setScalar(1);ranges.scale.setScalar(1);AX.steer=null;for(const k of VK)keys[k]=false;closeMenu();tags();if(window.MP&&MP.setTalking)MP.setTalking(false);HUD.m.visible=false;vig.visible=false;vigV=0;
+    sky.scale.setScalar(1);ranges.scale.setScalar(1);WB.visible=false;AX.steer=null;for(const k of VK)keys[k]=false;closeMenu();tags();if(window.MP&&MP.setTalking)MP.setTalking(false);HUD.m.visible=false;vig.visible=false;vigV=0;
     if(state==='ride'||state==='lift')pause(true)}
 
   // ---------- buttons on the title and pause screens ----------
