@@ -431,7 +431,10 @@ function rideLift(L){curLift=L;liftRev=!!L._rev;state='lift';liftS=0;seatOff=0;i
 function liftStep(dt){
   const L=curLift,sp=LIFT_SPD[L.type],len=L.surf?L.len:L.cumUp[L.cumUp.length-1];liftS+=dt*sp;
   liftLook+=(((keys.right?1:0)-(keys.left?1:0))*1.4-liftLook)*Math.min(1,dt*3);liftPitch+=(((keys.tuck?1:0)-(keys.brake?1:0))*.6-liftPitch)*Math.min(1,dt*3);
-  if(L.surf){const t=Math.min(1,liftS/L.len),x=L.B.x+(L.T.x-L.B.x)*t+L.perp.x*seatOff,z=L.B.z+(L.T.z-L.B.z)*t+L.perp.z*seatOff;tmp.set(x,world.H(x,z),z);P.yaw=Math.atan2(L.dir.x,L.dir.z)}
+  if(L.surf){// ride up the cable side, clear of the towers, sitting on one side of your own T-bar
+    const t=Math.min(1,liftS/L.len),side=seatOff<0?-1:1,cx=L.B.x+(L.T.x-L.B.x)*t+L.perp.x*1.4,cz=L.B.z+(L.T.z-L.B.z)*t+L.perp.z*1.4,lat=L.type==='carpet'?0:.45*side;
+    const x=L.type==='carpet'?L.B.x+(L.T.x-L.B.x)*t+L.perp.x*seatOff:cx+L.perp.x*lat,z=L.type==='carpet'?L.B.z+(L.T.z-L.B.z)*t+L.perp.z*seatOff:cz+L.perp.z*lat;tmp.set(x,world.H(x,z),z);P.yaw=Math.atan2(L.dir.x,L.dir.z);
+    if(L.own){L.own.position.set(cx,world.H(cx,cz)+.75+4.1,cz);L.own.rotation.y=L.yaw+Math.PI;L.own.visible=true}}
   else if(liftRev){const L2=L.cumDn[L.cumDn.length-1];world.along(L.dn,L.cumDn,Math.max(0,L2-liftS),tmp);if(L.own){L.own.position.copy(tmp);L.own.rotation.y=L.yaw;L.own.visible=camMode!=='fp'}tmp.addScaledVector(L.perp,seatOff);tmp.y-=3.4;P.yaw=L.yaw+Math.PI}
   else if(!liftRev&&seatOff){world.along(L.up,L.cumUp,Math.min(liftS,len),tmp);if(L.own){L.own.position.copy(tmp);L.own.rotation.y=L.yaw+Math.PI;L.own.visible=!(L.type==='gondola'&&camMode==='fp')}tmp.addScaledVector(L.perp,seatOff);tmp.y-=L.type==='gondola'?3.4:2.1}
   else{world.along(L.up,L.cumUp,Math.min(liftS,len),tmp);if(L.own){L.own.position.copy(tmp);L.own.rotation.y=L.yaw+Math.PI;L.own.visible=!(L.type==='gondola'&&camMode==='fp')}tmp.y-=L.type==='gondola'?3.4:2.1}

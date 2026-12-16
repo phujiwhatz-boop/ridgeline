@@ -309,7 +309,7 @@ class FixedWorld{
     const geo=type==='gondola'?CABIN_GEO:surf?TBAR_GEO:chairGeoW(type==='chair6'?6:type==='chair4'?4:2);
     const n=Math.max(8,Math.round(len/(type==='gondola'?70:surf?22:38))),chairs=new THREE.InstancedMesh(geo,vcSmooth,n);chairs.frustumCulled=false;chairs.castShadow=true;G.add(chairs);
     let riders=null;if(!surf&&type!=='gondola'){const st=type==='chair6'?6:type==='chair4'?4:2;riders=[0,1,2].map(sd=>{const im=new THREE.InstancedMesh(riderGeoW(st,sd+L.id),vcSmooth,n);im.frustumCulled=false;im.castShadow=true;G.add(im);return im})}
-    let own=null;if(!surf){own=new THREE.Mesh(geo,vcSmooth);own.visible=false;own.castShadow=true;G.add(own)}
+    let own=null;if(type!=='carpet'){own=new THREE.Mesh(geo,vcSmooth);own.visible=false;own.castShadow=true;G.add(own)}
     for(const top of[false,true]){const p=top?T:B,m=new THREE.Mesh(stationGeo(top),vcSmooth);m.position.set(p.x,this.Hbase(p.x,p.z),p.z);m.rotation.y=yaw;const sc=surf?.45:type==='gondola'?1.3:type==='chair2'?.8:1;m.scale.set(sc,sc,sc);m.castShadow=true;m.receiveShadow=true;G.add(m);
       const rf=this.addRoof({x:p.x,z:p.z,ry:yaw,w:10.6*sc,d:9*sc,h:6.07*sc,y0:this.Hbase(p.x,p.z),flat:true});this.buildings.push({x:p.x,z:p.z,r:5.2*sc,roof:rf})}
     const label={gondola:'Gondola',chair6:'Six-seat chairlift',chair4:'Quad chairlift',chair2:'Double chairlift',tbar:'T-bar'}[type];

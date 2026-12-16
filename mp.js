@@ -3,7 +3,7 @@
 // Peer-to-peer over WebRTC (PeerJS). The host's browser is the hub: everyone sends their state to the host,
 // the host sends everyone's state back. No game server needed; PeerJS's free broker only introduces the browsers.
 (function(){
-const PFX='ridgeline-skibike-v1-',MP_VER='10.12';
+const PFX='ridgeline-skibike-v1-',MP_VER='10.13';
 const MAXP=8,SEND_HZ=15,INTERP=.12;
 const Q=new URLSearchParams(location.search);
 // for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
@@ -324,6 +324,8 @@ function updVoiceUI(){const t=VC.on?'Voice chat: On':'Voice chat: Off',m=VC.mode
 MP.toggleVoice=()=>{if(!MP.active){toast('Join or host a lobby first, then turn on voice chat');return}VC.on?voiceOff():voiceOn()};
 MP.voiceMode=()=>{VC.mode=VC.mode==='ptt'?'open':'ptt';VC.talking=false;vSave();applyTalk()};
 MP.voiceProx=()=>{VC.prox=!VC.prox;vSave();updVoiceUI()};
+// VR: talk by holding a controller up to your mouth (push to talk without a keyboard)
+MP.setTalking=on=>{if(!VC.on||VC.mode!=='ptt'||VC.talking===on)return;VC.talking=on;applyTalk()};
 const typing=e=>e.target&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
 addEventListener('keydown',e=>{if(isKey(e,'talk')&&!e.repeat&&!typing(e)&&VC.on&&VC.mode==='ptt'){VC.talking=true;applyTalk()}});
 addEventListener('keyup',e=>{if(isKey(e,'talk')&&VC.talking){VC.talking=false;applyTalk()}});
@@ -348,7 +350,7 @@ function init(){
   $('mpClose').onclick=()=>{if(MP.active&&MP.lobby.started&&mode==='fixed'){state='ride';show(null)}else{state='title';show('title')}};
   $('mpCopy').onclick=()=>{const t=MP.code;try{navigator.clipboard.writeText(t);toast('Code copied: '+t)}catch(e){toast('Lobby code: '+t)}};
   // in-game chat: T to type, Enter to send, Esc to close
-  const say=txt=>{txt=txt.trim().slice(0,140);if(!txt||!MP.active)return;if(MP.host){addChat(myName,txt);sendAll({t:'chat',from:myName,txt})}else toHost({t:'chat',txt})};
+  const say=txt=>{txt=txt.trim().slice(0,140);if(!txt||!MP.active)return;if(MP.host){addChat(myName,txt);sendAll({t:'chat',from:myName,txt})}else toHost({t:'chat',txt})};MP.say=say;
   const gi=$('chatIn');
   addEventListener('keydown',e=>{if(isKey(e,'chat')&&MP.active&&!gi.hidden===false&&(state==='ride'||state==='lift'||state==='crash'||state==='over')&&document.activeElement!==gi&&!(e.target&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))){e.preventDefault();for(const k in keys)keys[k]=false;gi.hidden=false;gi.value='';gi.focus();if(document.exitPointerLock)document.exitPointerLock()}},true);
   gi.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){say(gi.value);gi.value='';gi.hidden=true;gi.blur()}else if(e.key==='Escape'){gi.hidden=true;gi.blur()}});

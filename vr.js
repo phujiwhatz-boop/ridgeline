@@ -27,20 +27,22 @@ const VR=(()=>{
   const vrText=t=>t.replace(/Press Enter/g,'Click the right stick').replace(/Space to skip/g,'A to skip').replace(/ · look around with the mouse or WASD/g,' · look around');
 
   // ---------- HUD ----------
-  let hudT=0,hudKey='',introT=0;
+  let hudT=0,hudKey='',introT=0,lastChat=null,chatT=0;
   function drawHud(){
     const spd=P.v.length(),z=world&&world.zone?world.zone(P.p.x,P.p.z):{name:''},tr=$('trick'),pr=$('prompt'),to=$('toast'),cm=$('crashMsg');
     const trick=tr.classList.contains('on')?tr.textContent:'',msg=cm.classList.contains('on')?cm.textContent:to.classList.contains('on')?to.textContent:pr.classList.contains('on')?vrText(pr.textContent):'';
+    const ch=window.MP&&MP.active&&MP.chat&&MP.chat.length?MP.chat[MP.chat.length-1]:null;if(ch!==lastChat){lastChat=ch;chatT=8}const chatTxt=ch&&chatT>0?(ch.from?ch.from+': ':'')+ch.txt:'';
     const intro=introT>0?'Left stick steer · Right trigger go · Left trigger brake · Right grip jump · X / A tricks (hold left grip for more) · Y menu':'';
-    const key=[uSpd(spd),uSpdL(),z.name,trick,msg,intro,state].join('|');if(key===hudKey)return;hudKey=key;
+    const key=[uSpd(spd),uSpdL(),z.name,trick,msg,intro,state,chatTxt,talkOn].join('|');if(key===hudKey)return;hudKey=key;
     const x=HUD.x,W=1024;x.clearRect(0,0,W,360);
     x.fillStyle='rgba(12,18,28,.55)';rr(x,8,8,330,120,26);x.fill();
     x.fillStyle='#fff';x.font='800 84px system-ui,sans-serif';x.textBaseline='alphabetic';x.textAlign='left';x.fillText(uSpd(spd),30,104);
     const sw=x.measureText(uSpd(spd)).width;x.font='700 34px system-ui,sans-serif';x.fillStyle='#b9c4d2';x.fillText(uSpdL(),40+sw,102);
     if(z.name){x.font='700 36px system-ui,sans-serif';const tw=Math.min(600,x.measureText(z.name).width);x.fillStyle='rgba(12,18,28,.55)';rr(x,W-tw-58,22,tw+50,70,22);x.fill();x.fillStyle='#fff';x.textAlign='right';x.fillText(z.name,W-33,70,600)}
+    if(talkOn){x.font='800 34px system-ui,sans-serif';x.fillStyle='#ff5a1f';x.textAlign='left';x.fillText('🎙 Talking',360,70)}
     x.textAlign='center';
     if(trick){x.font='900 58px system-ui,sans-serif';x.fillStyle='#ffb21f';x.strokeStyle='rgba(0,0,0,.55)';x.lineWidth=8;x.strokeText(trick,W/2,200,980);x.fillText(trick,W/2,200,980)}
-    const m=intro||msg;if(m){x.font='700 34px system-ui,sans-serif';const ln=wrap(x,m,900).slice(0,3);const y0=trick?240:150,h=ln.length*42+28;x.fillStyle='rgba(12,18,28,.62)';rr(x,40,y0,W-80,h,22);x.fill();x.fillStyle='#fff';ln.forEach((l,i)=>x.fillText(l,W/2,y0+46+i*42))}
+    const m=intro||msg||chatTxt;if(m){x.font='700 34px system-ui,sans-serif';const ln=wrap(x,m,900).slice(0,3);const y0=trick?240:150,h=ln.length*42+28;x.fillStyle='rgba(12,18,28,.62)';rr(x,40,y0,W-80,h,22);x.fill();x.fillStyle='#fff';ln.forEach((l,i)=>x.fillText(l,W/2,y0+46+i*42))}
     HUD.t.needsUpdate=true}
 
   // ---------- menu ----------
@@ -50,6 +52,7 @@ const VR=(()=>{
     if(state==='paused'){menuTitle='Paused';menuNote='';items=[
       {t:'Resume',f:()=>{closeMenu();pause(false)}},
       {t:'Trail map',f:()=>openMap()},
+      ...(window.MP&&MP.active?[{t:'Multiplayer: quick chat and voice',f:()=>mpMenu()}]:[]),
       {t:'Weather: '+(WX.pick==='auto'?'Today ('+WXK[WX.kind].name+')':WXK[WX.kind].name)+'  (A to change)',f:()=>{cycleWeather();try{wxUI()}catch(e){}buildItems();drawMenu()}},
       {t:'Vehicle: '+((VEHICLES.find(v=>v.id===(BUILD.vehicle||'bike'))||{}).name||'Ski bike')+'  (A to switch)',f:()=>{if(RACE||(window.MP&&MP.lms)){toast('Finish the race first');return}const i=VEHICLES.findIndex(v=>v.id===(BUILD.vehicle||'bike')),v=VEHICLES[(i+1)%VEHICLES.length];BUILD.vehicle=v.id;saveBuild();buildBikes();if(window.MP&&MP.onBuildChanged)MP.onBuildChanged();renderPauseVeh();buildItems();drawMenu()}},
       {t:'Respawn',f:()=>{closeMenu();pause(false);if(RACE)startRace(RACE.R);else if(mode==='endless')startMode('endless');else respawn(true)}}];
@@ -68,6 +71,11 @@ const VR=(()=>{
     const per=Math.min(98,(H-80-y)/Math.max(1,items.length)),bh=per*.84,fs=Math.round(Math.min(38,bh*.46));items.forEach((it,i)=>{const on=i===sel;x.fillStyle=on?'#2d6fd6':'rgba(255,255,255,.09)';rr(x,90,y,W-180,bh,18);x.fill();x.fillStyle='#fff';x.font=(on?'800':'600')+' '+fs+'px system-ui,sans-serif';x.fillText(it.t,W/2,y+bh/2+fs*.36,W-220);y+=per});
     x.font='600 26px system-ui,sans-serif';x.fillStyle='#8a94a2';x.fillText('Stick up or down to choose · A or trigger to select · B to go back',W/2,H-34);
     MENU.t.needsUpdate=true}
+  // ---------- multiplayer in VR: quick chat, voice, who's here ----------
+  const QUICK=['Nice one!','Follow me','Race you to the bottom','Meet me at the lift','Wait up!','Ready?','Ha, I crashed','GG'];
+  function mpMenu(){const ps=Object.values(MP.players||{}).map(p=>p.name).join(', ');menuTitle='Lobby '+(MP.code||'');menuNote='Riding: '+ps;
+    items=[{t:'Back',f:()=>{buildItems();drawMenu()}},{t:'Voice chat: '+(MP.voice.on?'On':'Off')+(MP.voice.on&&MP.voice.mode==='ptt'?'  (hold a controller to your mouth to talk)':''),f:()=>{MP.toggleVoice();setTimeout(()=>{mpMenu();drawMenu()},300)}},
+      {t:'Mic: '+(MP.voice.mode==='ptt'?'Push to talk':'Open'),f:()=>{MP.voiceMode();mpMenu();drawMenu()}}].concat(QUICK.map(q=>({t:'💬 '+q,f:()=>{MP.say&&MP.say(q);toast('Sent: '+q)}})));sel=0;drawMenu()}
   function openMenu(){menuOn=true;sel=0;buildItems();drawMenu();
     // put it where you're looking
     base.updateMatrix();const hp=cam.position.clone().applyMatrix4(base.matrix),q=cam.quaternion.clone().premultiply(base.quaternion),f=new THREE.Vector3(0,0,-1).applyQuaternion(q);f.y=0;if(f.lengthSq()<1e-4)f.set(0,0,-1);f.normalize();
@@ -140,8 +148,10 @@ const VR=(()=>{
   const gest={manual:false,base:null,pole:0,cool:0,prev:null};
   const hp=new THREE.Vector3();
   function handPos(s,xrf,rs){if(!s||!s.gripSpace)return null;const p=xrf.getPose(s.gripSpace,rs);if(!p)return null;const t=p.transform.position;return hp.set(t.x,t.y,t.z).applyMatrix4(base.matrix).clone()}
+  let talkOn=false;function talkHands(l,r,head){if(!window.MP||!MP.active||!MP.setTalking)return;const mouth=head.clone().add(new THREE.Vector3(0,-.11,-.07)),on=Math.min(l.distanceTo(mouth),r.distanceTo(mouth))<.2;if(on!==talkOn){talkOn=on;MP.setTalking(on);if(on)buzz(srcs().L,.1,20)}}
   function gestures(dt,S,xrf){gest.manual=false;if(!xrf||state!=='ride')return;const rs=renderer.xr.getReferenceSpace(),l=handPos(S.L,xrf,rs),r=handPos(S.R,xrf,rs);if(!l||!r){gest.prev=null;return}
     base.updateMatrix();const head=cam.position.clone().applyMatrix4(base.matrix),y=(l.y+r.y)/2-head.y,kind=STATS.kind;
+    talkHands(l,r,head);
     if(kind==='bike'||kind==='scoot'){
       // the resting height of your hands drifts slowly; a quick lift of both hands above it is a manual
       if(gest.base==null)gest.base=y;const up=y-gest.base;if(up<.08)gest.base+=(y-gest.base)*Math.min(1,dt*.8);
@@ -210,13 +220,22 @@ const VR=(()=>{
     if(tg&&mptr){buzz(R,.35,40);goTo(mptr.w);return}
     if(go||tg){buzz(R,.3,30);goTo(mhot?{x:mhot.x,z:mhot.z}:{x:mcur.x,z:mcur.z});return}
     if(edge('B',B))closeMap();edge('Y',false)}
+  const TAGS=new Map();
+  function tags(){const live=new Set();if(window.MP&&MP.active&&MP.remotes){for(const[id,r]of MP.remotes){const pl=MP.players&&MP.players[id];if(!pl)continue;live.add(id);let t=TAGS.get(id);
+      if(!t||t.name!==pl.name){if(t){scene.remove(t.s);t.s.material.map.dispose()}const c=document.createElement('canvas');c.width=512;c.height=96;const x=c.getContext('2d');x.font='800 52px system-ui,sans-serif';const w=Math.min(500,x.measureText(pl.name).width+40);
+        x.fillStyle='rgba(12,18,28,.7)';rr(x,256-w/2,10,w,76,26);x.fill();x.fillStyle=MP.colorOf?MP.colorOf(id):'#fff';x.textAlign='center';x.fillText(pl.name,256,66,480);
+        const tx=new THREE.CanvasTexture(c);tx.encoding=THREE.sRGBEncoding;const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,depthTest:false,transparent:true,fog:false}));s.renderOrder=999;scene.add(s);t={s,name:pl.name};TAGS.set(id,t)}
+      const root=r.model.root;t.s.visible=root.visible;t.s.position.copy(root.position).y+=2.6;const d=t.s.position.distanceTo(camera.position),k=Math.max(1,d*.045);t.s.scale.set(2.4*k,.45*k,1)}}
+    for(const[id,t]of TAGS)if(!live.has(id)||!session){scene.remove(t.s);t.s.material.map.dispose();TAGS.delete(id)}}
   // ---------- each frame, just before drawing ----------
   function pre(dt,xrf){
     if(!session)return;
+    if(xrf&&state!=='ride'&&window.MP&&MP.active){const S=srcs(),rs=renderer.xr.getReferenceSpace(),l=handPos(S.L,xrf,rs),r=handPos(S.R,xrf,rs);if(l&&r){base.updateMatrix();talkHands(l,r,cam.position.clone().applyMatrix4(base.matrix))}}
+    tags();
     if(xrf){const p=xrf.getViewerPose(renderer.xr.getReferenceSpace());if(p){const t=p.transform;cam.position.set(t.position.x,t.position.y,t.position.z);cam.quaternion.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w);if(needCenter){needCenter=false;recenter();bodyC.x=null}}}
     const riding=state==='ride'||state==='crash'||state==='lift';
     if(!menuOn)HUD.m.visible=riding;
-    if(riding){hudT-=dt;if(hudT<=0){hudT=.1;drawHud()}}
+    if(chatT>0)chatT-=dt;if(riding){hudT-=dt;if(hudT<=0){hudT=.1;drawHud()}}
     const spd=state==='ride'?P.v.length():0;
     let want=state==='crash'?.95:vigOn&&state==='ride'?clamp((spd-9)/26,0,.6)+(!P.onGround&&P.airT>.25?.2:0)+Math.min(.25,Math.abs(P.yawV||0)*.08):0;
     vigV+=(want-vigV)*Math.min(1,dt*(want>vigV?6:3));vig.visible=vigV>.01;const k=clamp(vigV,0,1);vig.scale.setScalar(1.7-k*.85);vig.material.opacity=Math.min(1,k*2.2)}
@@ -240,7 +259,7 @@ const VR=(()=>{
   function onEnd(){
     session=null;XRON=false;camMode=saved.cam||camMode;LODK=1;scene.fog.density/=FOGK;FOGK=1;if(world)world.propAt=null;
     if(saved.shadow&&saved.shadow>1024){sun.shadow.mapSize.set(saved.shadow,saved.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
-    AX.steer=null;for(const k of VK)keys[k]=false;closeMenu();HUD.m.visible=false;vig.visible=false;vigV=0;
+    AX.steer=null;for(const k of VK)keys[k]=false;closeMenu();tags();if(window.MP&&MP.setTalking)MP.setTalking(false);HUD.m.visible=false;vig.visible=false;vigV=0;
     if(state==='ride'||state==='lift')pause(true)}
 
   // ---------- buttons on the title and pause screens ----------
