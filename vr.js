@@ -281,12 +281,19 @@ const VR=(()=>{
     vigV+=(want-vigV)*Math.min(1,dt*(want>vigV?6:3));vig.visible=vigV>.01;const k=clamp(vigV,0,1);vig.scale.setScalar(1.7-k*.85);vig.material.opacity=Math.min(1,k*2.2)}
 
   // ---------- entering and leaving ----------
+  let refType='local',lastErr='';
+  function fail(m){lastErr=m;try{toast(m)}catch(e){}setTimeout(()=>{try{alert(m)}catch(e){}},300)}
+  // if something breaks every frame, show it in the headset (and let the person leave) instead of a black screen
+  function err(e){const m=(e&&(e.message||e))+'';if(m===lastErr)return;lastErr=m;console.error(e);if(!session)return;try{const x=HUD.x;x.clearRect(0,0,1024,360);x.fillStyle='rgba(120,20,20,.9)';rr(x,8,8,1008,344,26);x.fill();x.fillStyle='#fff';x.font='700 30px system-ui,sans-serif';x.textAlign='left';wrap(x,'Something went wrong: '+m+' — press the menu or take off the headset and tell Claude this message.',960).slice(0,8).forEach((l,i)=>x.fillText(l,30,56+i*38));HUD.t.needsUpdate=true;HUD.m.visible=true}catch(_){}}
   async function enter(){
     if(session||!navigator.xr)return;
     let s;try{renderer.xr.setFramebufferScaleFactor(QUALITY.high?1:.8);
       s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']})}catch(e){toast('Could not start VR: '+(e&&e.message||e));return}
     session=s;s.addEventListener('end',onEnd);s.addEventListener('selectstart',e=>{pinch[e.inputSource.handedness]=true});s.addEventListener('selectend',e=>{pinch[e.inputSource.handedness]=false});s.addEventListener('select',onSelect);
-    try{await renderer.xr.setSession(s)}catch(e){toast('Could not start VR');session=null;return}
+    // some headsets (Vision Pro) don't offer every kind of tracking space: use the first one this one supports
+    let okRef=null;for(const t of['local','local-floor','viewer']){try{await s.requestReferenceSpace(t);okRef=t;break}catch(e){}}
+    renderer.xr.setReferenceSpaceType(okRef||'local');refType=okRef||'local';
+    try{await renderer.xr.setSession(s)}catch(e){fail('Could not start VR: '+(e&&e.message||e));try{s.end()}catch(_){}session=null;return}
     try{const rs=renderer.xr.getReferenceSpace();if(rs&&rs.addEventListener)rs.addEventListener('reset',()=>{needCenter=true})}catch(e){}
     try{const bl=s.renderState.baseLayer;if(bl&&'fixedFoveation' in bl)bl.fixedFoveation=1}catch(e){}
     XRON=true;saved.cam=camMode;camMode='fp';try{document.exitPointerLock()}catch(e){}
@@ -310,5 +317,5 @@ const VR=(()=>{
     if(navigator.xr&&navigator.xr.isSessionSupported)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok){if(t)t.hidden=false;if(p)p.hidden=false}}).catch(()=>{});
   }
   hook();
-  return{cam,input,pre,enter,exit,buzz(v,ms){if(!session)return;const S=srcs();buzz(S.L,v,ms);buzz(S.R,v,ms)},_test(s){session=s;XRON=!!s;if(s){camMode='fp';LODK=.55}else{XRON=false;LODK=1;AX.steer=null}},get on(){return !!session}};
+  return{cam,input,pre,enter,exit,err,get refType(){return refType},buzz(v,ms){if(!session)return;const S=srcs();buzz(S.L,v,ms);buzz(S.R,v,ms)},_test(s){session=s;XRON=!!s;if(s){camMode='fp';LODK=.55}else{XRON=false;LODK=1;AX.steer=null}},get on(){return !!session}};
 })();

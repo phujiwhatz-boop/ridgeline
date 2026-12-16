@@ -804,7 +804,9 @@ function rewindStep(dt){
   P.p.copy(s.p);P.v.copy(s.v);P.yaw=s.yaw;P.lean=s.lean;P.onGround=s.g;P.flip=s.flip;P.flipV=s.flipV;P.spin=s.spin;P.spinV=s.spinV;P.whip=s.whip;P.airT=s.airT;P.mode=s.mode;P.man=s.man;P.manA=s.manA;P.crashT=0;
   if(REW.buf.length<=1)$('rewindFx').textContent='⏪ Rewind · that\'s as far back as it goes';else $('rewindFx').textContent='⏪ Rewind · let go of Z to ride on';
   return true}
-function frame(now,xrf){
+// one broken frame shouldn't stop the loop (in a headset that would mean a frozen or black view)
+function frame(now,xrf){try{frameInner(now,xrf)}catch(e){last=now;if(typeof VR!=='undefined'&&XRON)VR.err(e);else console.error(e);try{renderer.render(scene,XRON&&typeof VR!=='undefined'?VR.cam:camera)}catch(_){}}}
+function frameInner(now,xrf){
   if(XRON&&typeof VR!=='undefined')VR.input(Math.min(.05,(now-last)/1000),xrf);
   const rdt=Math.min(.5,(now-last)/1000),dt=Math.min(.05,rdt);last=now;time+=dt;
   if((state==='ride'||state==='crash')&&rewindStep(dt)){}
