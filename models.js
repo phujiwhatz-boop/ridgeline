@@ -36,12 +36,14 @@ const TREE_HI=[pineGeo(1,0),pineGeo(1,1),pineGeo(1,2)],TREE_LO=[pineGeo(0,0),pin
 const TREEU={t:{value:0},amp:{value:.4},dir:{value:new THREE.Vector2(.8,.6)}};
 const SWAY_GLSL=`
 #ifdef USE_INSTANCING
-{vec3 ip=vec3(instanceMatrix[3][0],instanceMatrix[3][1],instanceMatrix[3][2]);float hh=min(max(mvPosition.y-ip.y-.6,0.)/9.,1.6);float h2=hh*hh;
+{vec3 ip=vec3(instanceMatrix[3][0],instanceMatrix[3][1],instanceMatrix[3][2]);float sy=length(vec3(instanceMatrix[1][0],instanceMatrix[1][1],instanceMatrix[1][2]));
+// hn: 0 at the base, 1 at the tip of this tree; the offset is a small fraction of the tree's own height
+float hn=clamp((transformed.y-.6)/7.,0.,1.1);float h2=hn*hn,Ht=7.*sy;
 float ph=dot(ip.xz,vec2(.071,.053));float gust=.55+.45*sin(dot(ip.xz,uTDir)*.025-uTT*.9)*sin(uTT*.37+ph*.3);
 float sw=(sin(uTT*1.25+ph)*.6+sin(uTT*2.3+ph*1.7)*.25)*gust;float A=uTAmp;
-vec2 d=uTDir*(A*.22+sw*A*.55)*h2*(.7+.3*hh);
-float fl=sin(uTT*5.5+dot(mvPosition.xyz,vec3(1.7,2.3,1.3)))*.035*A*hh*step(.08,hh);
-mvPosition.xz+=d+vec2(fl,-fl*.6);mvPosition.y-=dot(d,d)*.25/(hh*9.+1.);}
+vec2 d=uTDir*Ht*A*(.006+sw*.014)*h2;
+float fl=sin(uTT*5.5+dot(mvPosition.xyz,vec3(1.7,2.3,1.3)))*.05*A*hn*step(.3,hn);
+mvPosition.xz+=d+vec2(fl,-fl*.6);}
 #endif`;
 function swayShader(sh){skyHook(sh);Object.assign(sh.uniforms,{uTT:TREEU.t,uTAmp:TREEU.amp,uTDir:TREEU.dir});
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uTT;uniform float uTAmp;uniform vec2 uTDir;')

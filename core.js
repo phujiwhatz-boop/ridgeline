@@ -69,7 +69,7 @@ THREE.ShaderChunk.fog_fragment=`#ifdef USE_FOG
 #endif
  vec3 fdw=normalize(vFogWD);fogFactor*=1.-.5*smoothstep(.03,.5,fdw.y);
  float sdw=max(dot(fdw,uAirSun),0.);
- vec3 fcw=mix(fogColor*vec3(.88,.95,1.09),fogColor,fogFactor)+uAirCol*(pow(sdw,10.)*.35+pow(sdw,60.)*.25);
+ vec3 fcw=mix(fogColor*vec3(.93,.97,1.05),fogColor,fogFactor)+uAirCol*(pow(sdw,10.)*.35+pow(sdw,60.)*.25);
  gl_FragColor.rgb=mix(gl_FragColor.rgb,fcw,fogFactor);
 #endif`;
 function skyHook(sh){if(sh.uniforms){sh.uniforms.uAirSun=AIRU.sun;sh.uniforms.uAirCol=AIRU.col}}
@@ -142,7 +142,7 @@ float m=fb3(vWP.xz*.012);diffuseColor.rgb*=mix(vec3(.93,.955,.99),vec3(1.02,1.01
 roughnessFactor=mix(roughnessFactor,.55,vG.x*(1.-uFresh)*.8);`)
     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
 {float dist=length(vWP-cameraPosition);float fd=1.-smoothstep(25.,140.,dist);
-vec2 p=vWP.xz;float a=sin(p.x*1.9+sin(p.y*.7)*1.6)*.5+sin(p.y*2.3+sin(p.x*.5)*2.)*.5;float b=sin(p.x*.61+p.y*.37)*.6+sin(p.y*.83-p.x*.29)*.4;
+vec2 p=vWP.xz;float a=sin(p.x*1.9+sin(p.y*.7)*1.6)*.5+sin(p.y*2.3+sin(p.x*.5)*2.)*.5;float b=sin(p.x*.61+p.y*.37)*.6+sin(p.y*.83-p.x*.29)*.4;fd*=1.-smoothstep(60.,140.,dist);
 vec3 pw=vec3((a*.05+b*.06)*fd,0.,(b*.05-a*.04)*fd)*(1.-.75*uFresh);
 if(uQ>.5){
   // wind ripples (sastrugi) across the wind, broken up by noise, strongest off piste
@@ -150,7 +150,7 @@ if(uQ>.5){
   float ph=q.x*2.6+wn*7.+sin(q.y*.35)*1.5;float rip=cos(ph)*.5+.5;float rs=(1.-vG.x)*(1.-uFresh*.7)*smoothstep(.25,.65,wn)*(1.-smoothstep(12.,70.,dist));
   pw.xz+=w*(-sin(ph))*rs*.22;
   // big soft drifts and pillows
-  float e=.6,h0=fb3(p*.05);vec2 g=vec2(fb3((p+vec2(e,0.))*.05)-h0,fb3((p+vec2(0.,e))*.05)-h0)/e;pw.xz-=g*7.*(1.-smoothstep(60.,260.,dist));
+  float e=.6,h0=fb3(p*.05);vec2 g=vec2(fb3((p+vec2(e,0.))*.05)-h0,fb3((p+vec2(0.,e))*.05)-h0)/e;pw.xz-=g*4.*(1.-smoothstep(40.,120.,dist));
   // fine grain
   float fg=1.-smoothstep(6.,24.,dist);pw.x+=(vn(p*9.)-.5)*.12*fg;pw.z+=(vn(p*9.+5.)-.5)*.12*fg;}
 normal=normalize(normal+(viewMatrix*vec4(pw,0.)).xyz);}`)
@@ -165,7 +165,7 @@ if(uQ>.5){
 }else{vec2 c=floor(vWP.xz*8.);float h=hsh(c+floor(cameraPosition.xz*.6)*.173);totalEmissiveRadiance+=vec3(step(.9972,h)*(1.-smoothstep(6.,30.,dist))*2.2*uGlint);}}`)
     .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
 // snow in shade takes the sky's blue; a little light scatters through it (never pitch grey)
-reflectedLight.indirectDiffuse*=vec3(.86,.95,1.16);reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.02,.035,.06);`);
+reflectedLight.indirectDiffuse*=vec3(.92,.97,1.08);reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.02,.03,.045);`);
 };
 const M=(c,r=.8,m=0,extra={})=>new THREE.MeshStandardMaterial(Object.assign({color:C(c),roughness:r,metalness:m},extra));
 const vcMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,flatShading:true});
