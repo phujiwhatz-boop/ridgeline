@@ -60,7 +60,7 @@ const VR=(()=>{
       ...(mode==='fixed'?[{t:P.session?'Clear session point':'Set session point here',f:()=>{setSession(!!P.session);buildItems();drawMenu()}}]:[])];
       if(!canBars())items.push({t:'Steering: '+(bodyMode==='body'?'Turn and lean your body':'Thumbstick only'),f:()=>{bodyMode=bodyMode==='body'?'stick':'body';ss_('rl2-vrbody',bodyMode);buildItems();drawMenu()}});
       if(canBars())items.push({t:'Steering: '+(steerMode==='bars'?'Handlebars (twist controllers)':'Thumbstick'),f:()=>{steerMode=steerMode==='bars'?'stick':'bars';ss_('rl2-vrsteer',steerMode);buildItems();drawMenu()}});
-      items.splice(6,0,{t:'Recenter view (puts you on the bike)',f:()=>{needCenter=true;closeMenu();pause(false)}});items.push({t:'Comfort vignette: '+(vigOn?'On':'Off'),f:()=>{vigOn=!vigOn;ss_('rl2-vrvig',vigOn?'on':'off');buildItems();drawMenu()}});
+      items.splice(6,0,{t:'Recenter view and stance (stand how you ride, then pick this)',f:()=>{needCenter=true;closeMenu();pause(false)}});items.push({t:'Comfort vignette: '+(vigOn?'On':'Off'),f:()=>{vigOn=!vigOn;ss_('rl2-vrvig',vigOn?'on':'off');buildItems();drawMenu()}});
       items.push({t:'Exit VR',f:exit})}
     else if(state==='over'){menuTitle='Run over';menuNote=$('crashMsg').textContent||'';items=[{t:'Ride again',f:()=>{closeMenu();startMode('endless')}},{t:'Exit VR',f:exit}]}
     else if(state==='title'){menuTitle='Ridgeline';menuNote='Pick a mountain on the screen after leaving VR, or ride the current one.';items=[{t:'Ride '+(RES.name||'the resort'),f:()=>{if(!fixedWorld||!fixedWorld.ready)return;closeMenu();startMode('fixed')}},{t:'Exit VR',f:exit}]}
@@ -163,12 +163,14 @@ const VR=(()=>{
         const f=spd>1?new THREE.Vector3(P.v.x,0,P.v.z).normalize():new THREE.Vector3(Math.sin(P.yaw),0,Math.cos(P.yaw));P.v.addScaledVector(f,k);buzz(vl>vr?S.L:S.R,.25,30)}}
     gest.prev={l,r}}
   // ---------- ski, board and skate steering with your body: twist your shoulders (hands) and lean (head) into the turn ----------
-  const bodyC={x:null};
+  const bodyC={x:null,tw:null};
   function bodySteer(dt,S,xrf){if(!xrf||state!=='ride')return null;base.updateMatrix();const head=cam.position.clone().applyMatrix4(base.matrix);
     if(bodyC.x==null)bodyC.x=head.x;bodyC.x+=(head.x-bodyC.x)*Math.min(1,dt*.15); // slowly re-finds your centre
     const lean=(head.x-bodyC.x)/.16;let twist=0;
     const rs=renderer.xr.getReferenceSpace(),l=handPos(S.L,xrf,rs),r=handPos(S.R,xrf,rs);
-    if(l&&r){const dx=r.x-l.x,dz=r.z-l.z;if(Math.hypot(dx,dz)>.15)twist=-Math.atan2(-dz,dx)/.5}
+    // shoulders: measured against your own resting stance, which it learns and slowly follows,
+    // so you can stand sideways like on a real snowboard (regular or goofy) without the board turning
+    if(l&&r){const dx=r.x-l.x,dz=r.z-l.z;if(Math.hypot(dx,dz)>.15){const raw=-Math.atan2(-dz,dx);if(bodyC.tw==null)bodyC.tw=raw;bodyC.tw+=wrapPi(raw-bodyC.tw)*Math.min(1,dt*.2);twist=wrapPi(raw-bodyC.tw)/.5}}
     return clamp(lean*.6+twist*.7,-1,1)}
   // ---------- trail map panel ----------
   const MAP=panel(1024,1024,1.2,1.2);MAP.m.renderOrder=1003;let mhotP=null,mlast={},mapOn=false,mapT=[],mcur={x:0,z:0},mzoom=1,mhot=null,mrot=0,mctr={x:0,z:0},mscale=1,mapDirty=true;
@@ -261,7 +263,7 @@ const VR=(()=>{
     if(!session)return;
     if(xrf&&state!=='ride'&&window.MP&&MP.active){const S=srcs(),rs=renderer.xr.getReferenceSpace(),l=handPos(S.L,xrf,rs),r=handPos(S.R,xrf,rs);if(l&&r){base.updateMatrix();talkHands(l,r,cam.position.clone().applyMatrix4(base.matrix))}}
     tags();
-    if(xrf){const p=xrf.getViewerPose(renderer.xr.getReferenceSpace());if(p){const t=p.transform;cam.position.set(t.position.x,t.position.y,t.position.z);cam.quaternion.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w);if(needCenter){needCenter=false;recenter();bodyC.x=null}}}
+    if(xrf){const p=xrf.getViewerPose(renderer.xr.getReferenceSpace());if(p){const t=p.transform;cam.position.set(t.position.x,t.position.y,t.position.z);cam.quaternion.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w);if(needCenter){needCenter=false;recenter();bodyC.x=null;bodyC.tw=null}}}
     const riding=state==='ride'||state==='crash'||state==='lift';
     if(!menuOn)HUD.m.visible=riding;
     if(chatT>0)chatT-=dt;if(riding){hudT-=dt;if(hudT<=0){hudT=.1;drawHud()}}
