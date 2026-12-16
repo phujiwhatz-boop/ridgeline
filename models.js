@@ -200,9 +200,12 @@ const CHAIR_GEO=(()=>{const P=[],c=C(0x2c3038),s=C(0x3b6fb6);
   P.push({g:UNIT_CYL,m:M4(0,-1.1,0,0,0,0,.03,2.2,.03),c},{g:UNIT_BOX,m:M4(0,-2.25,0,0,0,0,1.9,.08,.55),c:s},{g:UNIT_BOX,m:M4(0,-1.92,.26,-.15,0,0,1.9,.6,.06),c:s},
     {g:UNIT_BOX,m:M4(0,-2.2,-.05,0,0,0,1.95,.04,.04),c},{g:UNIT_BOX,m:M4(0,-.02,0,0,0,0,.25,.1,.12),c});
   return mergeParts(P)})();
-function chairGeoW(seats){const P=[],c=C(0x2c3038),s=C(0x3b6fb6),w=seats*.62+.1;
-  P.push({g:UNIT_CYL,m:M4(0,-1.1,0,0,0,0,.03,2.2,.03),c},{g:UNIT_BOX,m:M4(0,-2.25,0,0,0,0,w,.08,.55),c:s},{g:UNIT_BOX,m:M4(0,-1.92,.26,-.15,0,0,w,.6,.06),c:s},
-    {g:UNIT_BOX,m:M4(0,-2.2,-.05,0,0,0,w+.05,.04,.04),c},{g:UNIT_BOX,m:M4(0,-.02,0,0,0,0,.25,.1,.12),c});return mergeParts(P)}
+function chairGeoW(seats){const P=[],c=C(0x2c3038),s=C(0x3b6fb6),cu=C(0x284f86),w=seats*.62+.1;
+  P.push({g:UNIT_CYL,m:M4(0,-.75,.1,0,0,0,.035,1.5,.035),c},{g:UNIT_BOX,m:M4(0,-1.5,.2,-.45,0,0,.07,.25,.07),c},{g:UNIT_BOX,m:M4(0,-.02,0,0,0,0,.3,.14,.16),c},
+    {g:UNIT_BOX,m:M4(0,-2.27,0,0,0,0,w,.06,.58),c},{g:UNIT_BOX,m:M4(0,-1.6,.3,-.15,0,0,w,.08,.06),c});
+  for(let k=0;k<seats;k++){const x=-w/2+.36+k*.62;P.push({g:UNIT_BOX,m:M4(x,-2.2,-.02,0,0,0,.56,.1,.52),c:s},{g:UNIT_BOX,m:M4(x,-1.92,.27,-.15,0,0,.56,.52,.08),c:cu})}
+  for(const sd of[-1,1]){P.push({g:UNIT_BOX,m:M4(sd*w/2,-1.95,.02,0,0,0,.05,.05,.55),c},{g:UNIT_BOX,m:M4(sd*w/2,-2.1,-.24,0,0,0,.05,.3,.05),c})}
+  return mergeParts(P)}
 // seated passengers for chairlift instances (chair faces -z, seat at y -2.21)
 function riderGeoW(seats,seed){const P=[],w=seats*.62+.1,bb=(a,b,r0,r1,c)=>{const s=segM(a,b,r0,r1);P.push({g:s.g,m:s.m,c})};
   for(let k=0;k<seats;k++){if(((k*5+seed*3)%7)>3&&k)continue;const x=-w/2+.36+k*.62,[j,p]=SKIER_COLS[(k+seed*2)%SKIER_COLS.length],jc=C(j),pc=C(p);
@@ -217,10 +220,26 @@ const CABIN_GEO=(()=>{const P=[],c=C(0x2c3038),body=C(0xd8392b),win=C(0x9fc4e0);
 const TBAR_GEO=(()=>{const P=[],c=C(0x2c3038),y=C(0xe8c33a);
   P.push({g:UNIT_BOX,m:M4(0,-.05,0,0,0,0,.3,.14,.18),c},{g:UNIT_CYL,m:M4(0,-1.2,0,0,0,0,.05,2.3,.05),c:C(0x6c737e)},{g:UNIT_CYL,m:M4(0,-3.2,0,0,0,0,.025,1.8,.025),c:y},
     {g:UNIT_CYL,m:M4(0,-4.1,0,0,0,Math.PI/2,.03,1.1,.03),c:y});return mergeParts(P)})();
-function towerGeo(){const c=C(0x6c737e),y=C(0xe8c33a);return mergeParts([
-  {g:new THREE.CylinderGeometry(.35,.5,1,8),m:M4(0,7,0,0,0,0,1,14,1),c},{g:UNIT_BOX,m:M4(0,14.1,0,0,0,0,7.2,.4,.5),c:y},
-  {g:UNIT_CYL,m:M4(-2.6,13.8,0,Math.PI/2,0,0,.3,.9,.3),c:C(0x2b2e33)},{g:UNIT_CYL,m:M4(2.6,13.8,0,Math.PI/2,0,0,.3,.9,.3),c:C(0x2b2e33)},
-  {g:UNIT_BOX,m:M4(0,.2,0,0,0,0,1.6,.4,1.6),c:C(0x9aa0a8)}])}
+// lift tower in two parts: the column (stretched to the right height) and the head (never stretched), which sits on the cable line
+function towerGeo(){const c=C(0x6c737e),cd=C(0x4d535c),con=C(0x9aa0a8);const P=[];
+  P.push({g:new THREE.CylinderGeometry(.33,.5,1,10),m:M4(0,7,0,0,0,0,1,14,1),c},{g:UNIT_BOX,m:M4(0,.25,0,0,0,0,1.9,.5,1.9),c:con},
+    {g:new THREE.CylinderGeometry(.85,.85,.12,10),m:M4(0,.56,0),c:cd});
+  for(const[x,z]of[[.6,.6],[-.6,.6],[.6,-.6],[-.6,-.6]])P.push({g:UNIT_CYL,m:M4(x,.68,z,0,0,0,.05,.16,.05),c:cd});
+  // service ladder up the back of the column
+  for(const s of[-1,1])P.push({g:UNIT_BOX,m:M4(s*.2,7.4,.55-.0,0,0,0,.05,13,.05),c:cd});
+  for(let y=1.4;y<13.8;y+=1.2)P.push({g:UNIT_BOX,m:M4(0,y,.55,0,0,0,.4,.04,.04),c:cd});
+  return mergeParts(P)}
+function towerHeadGeo(){const c=C(0x6c737e),y=C(0xe8c33a),d=C(0x2b2e33),w=C(0x4a4f57),P=[];
+  P.push({g:UNIT_BOX,m:M4(0,.45,0,0,0,0,7.2,.42,.5),c:y},{g:UNIT_CYL,m:M4(0,-.2,0,0,0,0,.36,1.1,.36),c});
+  for(const s of[-1,1]){P.push({g:UNIT_BOX,m:M4(s*1.25,-.45,0,0,0,-s*.9,.16,2.42,.16),c:y});
+    // sheave train: a rocker beam with four rubber-lined wheels that carry the cable
+    P.push({g:UNIT_BOX,m:M4(s*2.6,.08,0,0,0,0,.22,.2,3.1),c:d},{g:UNIT_BOX,m:M4(s*2.6,.3,0,0,0,0,.14,.3,.3),c:w});
+    for(const z of[-1.15,-.38,.38,1.15]){P.push({g:new THREE.CylinderGeometry(.24,.24,.12,14),m:M4(s*2.6+s*.13,-.22,z,0,0,Math.PI/2),c:w},{g:new THREE.CylinderGeometry(.1,.1,.14,8),m:M4(s*2.6+s*.13,-.22,z,0,0,Math.PI/2),c:y})}}
+  // catwalk under the crossarm with a handrail
+  P.push({g:UNIT_BOX,m:M4(0,-.9,-.55,0,0,0,6.2,.06,.7),c:w});
+  for(const x of[-3,-1.5,0,1.5,3])P.push({g:UNIT_BOX,m:M4(x,-.5,-.88,0,0,0,.04,.8,.04),c:w});
+  P.push({g:UNIT_BOX,m:M4(0,-.1,-.88,0,0,0,6.2,.05,.05),c:w});
+  return mergeParts(P)}
 function stationGeo(top){const w=C(0x8a5a3a),r=C(0x3b4250),sn=COL.snow,m=C(0x6c737e),P=[];
   P.push({g:UNIT_BOX,m:M4(0,2.5,0,0,0,0,10,5,8),c:w},{g:UNIT_BOX,m:M4(0,5.6,0,0,0,0,11,.5,9.5),c:r},{g:UNIT_BOX,m:M4(0,5.95,0,0,0,0,10.6,.25,9),c:sn},
     {g:new THREE.CylinderGeometry(3,3,.6,24),m:M4(0,13.8,top?-4:4),c:m},{g:UNIT_CYL,m:M4(0,9.5,top?-4:4,0,0,0,.4,8.6,.4),c:m});

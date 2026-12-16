@@ -326,8 +326,8 @@ class FixedWorld{
       const near=posts.find(p=>Math.abs(p.i-wi)*dS<35&&p.i>0&&p.i<NS);
       if(near)near.y=Math.max(near.y,ter[near.i]+tH)+Math.min(6,worst+.5);else{posts.push({i:wi,y:ter[wi]+Math.max(tH,need+2)});posts.sort((p,q)=>p.i-q.i)}
       cy=cableAt()}
-    const tg=towerGeo(),tm=[];
-    for(const p of posts){if(p.i===0||p.i===NS)continue;const t=p.i/NS,x=B.x+(T.x-B.x)*t,z=B.z+(T.z-B.z)*t,y=ter[p.i],sc=surf?.6:type==='gondola'?1.3:1;tm.push({g:tg,m:M4(x,y,z,0,yaw,0,sc,(cy[p.i]-y)/14,sc)})}
+    const tg=towerGeo(),thg=towerHeadGeo(),tm=[];
+    for(const p of posts){if(p.i===0||p.i===NS)continue;const t=p.i/NS,x=B.x+(T.x-B.x)*t,z=B.z+(T.z-B.z)*t,y=ter[p.i],sc=surf?.6:type==='gondola'?1.3:1;tm.push({g:tg,m:M4(x,y,z,0,yaw,0,sc,(cy[p.i]-.6-y)/14,sc)},{g:thg,m:M4(x,cy[p.i],z,0,yaw,0,sc,sc,sc)})}
     if(tm.length){const tw=new THREE.Mesh(mergeParts(tm),vcSmooth);tw.castShadow=true;G.add(tw)}
     const off=type==='gondola'?3.4:surf?1.4:type==='chair2'?2.2:2.6;
     const cable=o=>cy.map((y,i)=>{const t=i/NS;return V3(B.x+(T.x-B.x)*t,y,B.z+(T.z-B.z)*t).addScaledVector(perp,o)});
