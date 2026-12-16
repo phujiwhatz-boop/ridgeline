@@ -314,66 +314,78 @@ function convertVehicle(B,m){
   if(B.kind==='scoot'){
     // Eretic-style snowscoot: a stunt scooter on two short skis. Small alloy deck with pins, rigid fork, T-bars.
     hideAll(B.frameG);if(B.shock){B.shock=null}
-    const G=B.frameG,W=Math.max(.19,B.S.skiW+.04),mDeck=new THREE.MeshStandardMaterial({color:0x17191c,roughness:.45,metalness:.6,envMap:vehEnv(),envMapIntensity:.7});
+    const G=B.frameG,W=Math.max(.19,B.S.skiW+.04),mDeck=new THREE.MeshStandardMaterial({color:0x0c0d0f,roughness:.5,metalness:.3,envMap:vehEnv(),envMapIntensity:.18});
     // snowscoot (like an Eretic): a long wide rear ski with the deck bolted right on top of it, a short front ski on a cast fork, tall Y-bars
-    const rs=new THREE.Group();rs.position.set(0,.03,.2);G.add(rs);B.rearSki=rs;m.dressSki(rs,.9*B.S.skiLen/.8,W,-.05,true);
+    const rs=new THREE.Group();rs.position.set(0,.03,.25);G.add(rs);B.rearSki=rs;m.dressSki(rs,1.05*B.S.skiLen/.8,W,-.05,true);
     const fx=(len)=>{};
     // deck: machined plate with spike pins, tail strap, sitting low on the ski
-    m.add(G,m.rbox(.15,.022,.58,.01),mDeck,V3(0,.082,.12));
-    for(let r=0;r<12;r++)for(const x of[-.05,0,.05]){if((r+(x?1:0))%2)continue;m.add(G,new THREE.ConeGeometry(.005,.014,6),m.mSteel,V3(x,.099,-.12+r*.044))}
-    for(const s of[-1,1])m.add(G,new THREE.BoxGeometry(.006,.012,.5),m.mAcc,V3(s*.073,.085,.12));
-    m.add(G,new THREE.BoxGeometry(.13,.012,.035),m.mRub,V3(0,.1,.36));for(const s of[-1,1])m.add(G,m.rbox(.02,.035,.04,.006),mDeck,V3(s*.062,.1,.36));
+    m.add(G,m.rbox(.16,.022,.66,.01),mDeck,V3(0,.082,.17));for(let k=0;k<5;k++)m.add(G,m.rbox(.06,.004,.05,.002),m.mRub,V3(0,.095,-.02+k*.1));
+    for(let r=0;r<14;r++)for(const x of[-.06,-.03,.03,.06]){if((r+(x>0?1:0))%2)continue;m.add(G,new THREE.ConeGeometry(.005,.014,6),m.mSteel,V3(x,.099,-.12+r*.044))}
+    for(const s of[-1,1])m.add(G,new THREE.BoxGeometry(.006,.012,.58),m.mAcc,V3(s*.078,.085,.17));
+    {const st=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(-.07,.095,.44),V3(-.05,.15,.45),V3(0,.165,.452),V3(.05,.15,.45),V3(.07,.095,.44)]),20,.012,6,false);m.add(G,st,m.mRub);for(const s of[-1,1])m.add(G,m.rbox(.024,.04,.05,.008),m.mAlu,V3(s*.072,.105,.44))}
     // head tube rising steeply from the front of the deck
-    const HB=V3(0,.13,-.2),HT=V3(0,.37,-.262);
-    m.add(G,m.rbox(.12,.05,.12,.02),mDeck,V3(0,.09,-.17));
-    m.tt(G,[0,.09,-.14],HB.toArray(),.034,.03,mDeck);m.tt(G,HB.clone().add(V3(0,-.02,.005)).toArray(),HT.clone().add(V3(0,.02,-.005)).toArray(),.035,.033,mDeck,false);
+    const HB=V3(0,.2,-.23),HT=V3(0,.46,-.29);
+    m.add(G,m.rbox(.12,.05,.12,.02),mDeck,V3(0,.09,-.15));
+    m.tt(G,[0,.1,-.13],HB.toArray(),.036,.032,mDeck);m.tt(G,HB.clone().add(V3(0,-.02,.005)).toArray(),HT.clone().add(V3(0,.02,-.005)).toArray(),.035,.033,mDeck,false);
     for(const p of[HB.clone().add(V3(0,-.03,.008)),HT.clone().add(V3(0,.03,-.008))])m.add(G,new THREE.CylinderGeometry(.038,.038,.014,20),m.mAcc,p,[.25,0,0]);
     const axis=HT.clone().sub(HB).normalize();B.headAxis=axis;
     const sg=new THREE.Group();sg.position.copy(HB);G.add(sg);B.steerG=sg;
     const inv=new THREE.Quaternion().setFromUnitVectors(UP,axis).invert(),sp=v=>v.clone().sub(HB).applyQuaternion(inv);
     // cast triangular fork bracket down to the front ski
-    const ax=sp(V3(0,.075,-.64));const lg=new THREE.Group();sg.add(lg);B.lowersG=lg;
+    const ax=sp(V3(0,.045,-.6));const lg=new THREE.Group();sg.add(lg);B.lowersG=lg;
     {const sh=new THREE.Shape();sh.moveTo(0,0);sh.lineTo(ax.z-.06,ax.y+.02);sh.lineTo(ax.z+.07,ax.y+.02);sh.quadraticCurveTo(.02,ax.y*.4,.03,0);sh.lineTo(0,0);
       const hole=new THREE.Path();hole.moveTo(ax.z*.45,ax.y*.55);hole.lineTo(ax.z*.62,ax.y*.78);hole.lineTo(ax.z*.3,ax.y*.78);hole.lineTo(ax.z*.45,ax.y*.55);sh.holes.push(hole);
-      for(const s of[-1,1]){const g=new THREE.ExtrudeGeometry(sh,{depth:.014,bevelEnabled:true,bevelThickness:.004,bevelSize:.004,bevelSegments:1});g.rotateY(-Math.PI/2);g.translate(s*.04+.007,0,0);m.add(lg,g,mDeck,V3(0,0,0))}}
+      for(const s of[-1,1]){const g=new THREE.ExtrudeGeometry(sh,{depth:.022,bevelEnabled:true,bevelThickness:.006,bevelSize:.006,bevelSegments:2});g.rotateY(-Math.PI/2);g.translate(s*.045+.011,0,0);m.add(lg,g,mDeck,V3(0,0,0))}
+      m.add(lg,new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(0,-.02,-.02),V3(0,ax.y*.5,ax.z*.55),V3(0,ax.y+.03,ax.z-.04)]),16,.018,8,false),mDeck)}
     m.add(lg,m.rbox(.1,.03,.05,.01),mDeck,V3(0,-.005,0));m.add(lg,m.rbox(.1,.04,.12,.012),mDeck,ax.clone().add(V3(0,.01,0)));for(const s of[-1,1])m.bolt(lg,ax.clone().add(V3(s*.052,.01,0)),.009);
-    const fb=new THREE.Group();lg.add(fb);fb.position.copy(ax).add(V3(0,-.045,0));fb.quaternion.copy(inv);
-    const fs=new THREE.Group();fb.add(fs);B.frontSki=fs;m.dressSki(fs,.64*B.S.skiLen/.8,W,-.03,true);
+    const fb=new THREE.Group();lg.add(fb);fb.position.copy(ax).add(V3(0,-.025,0));fb.quaternion.copy(inv);
+    const fs=new THREE.Group();fb.add(fs);B.frontSki=fs;fs.position.z=-.06;m.dressSki(fs,.62*B.S.skiLen/.8,W,-.0,true);
     // tall Y-bars: one tube up from the clamp, splitting into two swept arms out to the grips
     const bars=new THREE.Group();bars.position.copy(sp(HT));sg.add(bars);B.bars=bars;const mB=mDeck;
     m.add(bars,m.rbox(.05,.07,.055,.012),m.mAlu,V3(0,.04,0));for(const y of[.02,.06])for(const s of[-1,1])m.bolt(bars,V3(s*.027,y,.02),.005);
-    m.tt(bars,[0,.07,0],[0,.4,.01],.018,.017,mB,false);
-    const bw=.29,gy=.62;
-    for(const s of[-1,1])m.add(bars,new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(0,.39,.01),V3(s*.04,.47,.015),V3(s*.1,.55,.025),V3(s*.15,gy,.035),V3(s*.18,gy+.005,.04)]),30,.0145,12,false),mB);
-    m.add(bars,new THREE.SphereGeometry(.019,14,10),mB,V3(0,.395,.01));
-    for(const s of[-1,1]){const g0=V3(s*.18,gy+.005,.04),g1=V3(s*bw,gy+.008,.045);m.tt(bars,g0.toArray(),g1.toArray(),.0145,.0145,mB,false);const q0=V3(s*(bw-.115),gy+.008,.044);m.tt(bars,q0.toArray(),g1.toArray(),.019,.019,m.mRub,false);
+    m.tt(bars,[0,.07,0],[0,.34,.01],.019,.018,mB,false);
+    const bw=.32,gy=.52;
+    for(const s of[-1,1])m.add(bars,new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(0,.33,.01),V3(s*.025,.4,.014),V3(s*.075,.46,.022),V3(s*.14,.505,.032),V3(s*.2,gy,.04)]),36,.0155,12,false),mB);
+    m.add(bars,new THREE.SphereGeometry(.0205,14,10),mB,V3(0,.335,.01));
+    for(const s of[-1,1]){const g0=V3(s*.2,gy,.04),g1=V3(s*bw,gy+.004,.045);m.tt(bars,g0.toArray(),g1.toArray(),.0155,.0155,mB,false);const q0=V3(s*(bw-.12),gy+.004,.044);m.tt(bars,q0.toArray(),g1.toArray(),.019,.019,m.mRub,false);
       for(let k=1;k<6;k++)m.add(bars,new THREE.TorusGeometry(.0193,.0022,6,14),m.mRub,q0.clone().lerp(g1,k/6),[0,Math.PI/2,0]);
       m.add(bars,new THREE.CylinderGeometry(.022,.022,.012,14),m.mAcc,q0.clone().add(V3(-s*.006,0,0)),[0,0,Math.PI/2]);m.add(bars,new THREE.CylinderGeometry(.021,.021,.01,14),m.mBlack,g1.clone().add(V3(s*.005,0,0)),[0,0,Math.PI/2])}
-    B.grips=[V3(-(bw-.05),gy+.008,.045),V3(bw-.05,gy+.008,.045)];
-    B.pegs=[V3(-.03,.1,-.02),V3(.04,.1,.3)];B.restR=0;B.restF=0;B.hipH=1.0;B.BAR=V3(0,.8,-.27);B.inner.children[0].position.copy(B.BAR);B.frameG.position.copy(B.BAR).negate();
+    B.grips=[V3(-(bw-.05),gy+.004,.045),V3(bw-.05,gy+.004,.045)];
+    B.pegs=[V3(-.03,.1,0),V3(.04,.1,.34)];B.restR=0;B.restF=0;B.hipH=1.0;B.BAR=V3(0,.8,-.27);B.inner.children[0].position.copy(B.BAR);B.frameG.position.copy(B.BAR).negate();
   }else if(B.kind==='ski'){
     // two skis under your feet, poles in your hands
     hideAll(B.frameG);if(B.shock){B.shock=null}
     const d=new THREE.Group();B.frameG.add(d);B.deck=d;B.skiPair=[];
     for(const s of[-1,1]){const g=new THREE.Group();g.position.set(s*.12,.02,-.05);d.add(g);B.skiPair.push(g);
-      m.add(g,m.skiGeo(B.S.skiLen,B.S.skiW),m.mSki,V3(0,-.02,0));m.add(g,new THREE.BoxGeometry(B.S.skiW*.5,.006,B.S.skiLen*.7),m.mAcc,V3(0,.012,0));
-      m.add(g,new THREE.BoxGeometry(.09,.05,.32),m.mBlack,V3(0,.035,0))}
-    const pm=new THREE.MeshStandardMaterial({color:0x2b2e33,roughness:.4,metalness:.6});B.poles=[];
-    for(let i=0;i<2;i++){const p=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,6),pm);p.castShadow=true;B.body.add(p);const bk=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.01,10),m.mBlack);B.body.add(bk);B.poles.push([p,bk])}
+      m.dressSki(g,B.S.skiLen,B.S.skiW,-.02,true);
+      // toe piece, heel piece with brake arms, and the plate between them
+      m.add(g,m.rbox(.075,.012,.36,.004),m.mAlu,V3(0,.012,0));m.add(g,m.rbox(.07,.045,.07,.014),m.mBlack,V3(0,.035,-.16));m.add(g,m.rbox(.05,.02,.04,.008),m.mAcc,V3(0,.06,-.16));
+      m.add(g,m.rbox(.072,.06,.09,.016),m.mBlack,V3(0,.04,.16));m.add(g,m.rbox(.05,.03,.05,.01),m.mAcc,V3(0,.075,.17));
+      for(const t of[-1,1])m.tt(g,[t*.035,.02,.13],[t*.055,-.01,.06],.004,.004,m.mSteel)}
+    const pm=new THREE.MeshStandardMaterial({color:0x8a939d,roughness:.25,metalness:.9,envMap:vehEnv()});B.poles=[];
+    for(let i=0;i<2;i++){const p=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,10),pm);p.castShadow=true;B.body.add(p);const bk=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,.012,6),m.mBlack);B.body.add(bk);B.poles.push([p,bk])}
     B.pegs=[V3(-.12,.08,-.05),V3(.12,.08,-.05)];B.restF=B.restR=0;
   }else if(B.kind==='board'){
     // snowboard with two bindings, ridden sideways
     hideAll(B.frameG);if(B.shock){B.shock=null}
     const d=new THREE.Group();B.frameG.add(d);B.deck=d;
-    m.add(d,boardGeo(B.S.skiLen,B.S.skiW,.1),m.mFrame,V3(0,0,-.05));m.add(d,new THREE.BoxGeometry(B.S.skiW*.5,.004,B.S.skiLen*.55),m.mAcc,V3(0,.045,-.05));
-    for(const z of[-.31,.23]){m.add(d,new THREE.BoxGeometry(.22,.05,.13),m.mBlack,V3(0,.06,z));m.add(d,new THREE.BoxGeometry(.2,.16,.03),m.mBlack,V3(.08,.13,z))}
+    m.add(d,boardGeo(B.S.skiLen,B.S.skiW,.1),m.mFrame,V3(0,0,-.05));m.add(d,new THREE.BoxGeometry(B.S.skiW-.01,.004,B.S.skiLen-.3),m.mBase,V3(0,-.001,-.05));
+    for(const sd of[-1,1])m.add(d,new THREE.BoxGeometry(.004,.008,B.S.skiLen-.28),m.mSteel,V3(sd*(B.S.skiW/2-.002),.004,-.05));
+    m.add(d,new THREE.BoxGeometry(B.S.skiW*.5,.003,B.S.skiLen*.55),m.mAcc,V3(0,.046,-.05));for(const z of[-.6,-.52,.42])m.add(d,new THREE.BoxGeometry(B.S.skiW*.8,.003,.025),m.mAcc,V3(0,.046,z*B.S.skiLen/1.56),[0,.35,0]);
+    for(const z of[-.31,.23]){const b=new THREE.Group();b.position.set(0,.045,z);b.rotation.y=z<0?.25:-.12;d.add(b);
+      m.add(b,m.rbox(.2,.02,.11,.008),m.mBlack,V3(0,.01,0));for(const t of[-1,1])m.add(b,m.rbox(.02,.06,.12,.008),m.mBlack,V3(t*.105,.035,0));
+      {const hb=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(.06,.03,-.055),V3(.1,.12,-.06),V3(.12,.22,0),V3(.1,.12,.06),V3(.06,.03,.055)]),20,.012,6,false);m.add(b,hb,m.mBlack)}
+      m.add(b,m.rbox(.03,.15,.1,.02),m.mBlack,V3(.11,.13,0),[0,0,-.18]);
+      m.add(b,m.rbox(.05,.05,.13,.02),m.mAcc,V3(-.03,.09,0),[0,0,.5]);m.add(b,m.rbox(.04,.035,.12,.015),m.mAcc,V3(-.085,.05,0),[0,0,.9])}
     B.pegs=[V3(0,.07,-.31),V3(0,.07,.23)];B.restF=B.restR=0;
   }else{
     // snowskate: deck on two risers over a ski base, nothing else
     hideAll(B.frameG);if(B.shock){B.shock=null}
     const d=new THREE.Group();B.frameG.add(d);B.deck=d;d.position.set(0,.0,0);
-    m.add(d,boardGeo(1.0,.23,.07),m.mFrame,V3(0,.2,-.05));m.add(d,new THREE.BoxGeometry(.2,.004,.72),m.mBlack,V3(0,.245,-.05)); // grip tape
-    m.add(d,boardGeo(.95,.17,.05),m.mBase,V3(0,.02,-.05));for(const z of[-.32,.22])m.add(d,new THREE.BoxGeometry(.06,.18,.07),m.mSteel,V3(0,.12,z));
+    m.add(d,boardGeo(1.0,.23,.07),m.mFrame,V3(0,.2,-.05));m.add(d,new THREE.BoxGeometry(.2,.003,.74),m.mRub,V3(0,.2445,-.05));
+    for(const z of[-.38,.3])m.add(d,new THREE.BoxGeometry(.21,.003,.03),m.mAcc,V3(0,.2465,z));
+    m.add(d,boardGeo(.95,.17,.05),m.mSki,V3(0,.02,-.05));m.add(d,new THREE.BoxGeometry(.16,.003,.7),m.mBase,V3(0,.019,-.05));for(const sd of[-1,1])m.add(d,new THREE.BoxGeometry(.004,.008,.7),m.mSteel,V3(sd*.083,.024,-.05));
+    for(const z of[-.32,.22]){m.add(d,m.rbox(.07,.15,.08,.014),m.mAlu,V3(0,.12,z));m.add(d,m.rbox(.09,.012,.1,.004),m.mBlack,V3(0,.19,z));m.add(d,m.rbox(.09,.012,.1,.004),m.mBlack,V3(0,.05,z));for(const sd of[-1,1])for(const dz of[-.03,.03])m.bolt(d,V3(sd*.03,.198,z+dz),.005,'y')}
     B.pegs=[V3(.02,.25,-.3),V3(.02,.25,.2)];B.restF=B.restR=0;
   }
 }
