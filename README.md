@@ -94,3 +94,6 @@ Open it from the title screen (✏️ Resort designer) or go to designer.html.
 ## Park jibs and session points
 Every terrain park now has a jib lane beside the jumps: boxes, flat rails, down rails and kinked rails, each with a small on-ramp. Ride up the ramp or jump onto one to slide it, steer to keep your balance, and press jump to pop off. Resorts without a park get one on a mellow run near the main village.
 Press K to drop a session point; R (and crashing) then brings you back to it so you can lap a feature. Shift+K clears it. In VR it's in the Y menu.
+
+## Apple Vision Pro (and hand tracking)
+Open the game in Safari on Vision Pro and press Play in VR. With no controllers it uses your hands: pinch right to go, pinch left to brake, pinch both to jump (or to ride a lift when you've stopped by one). Hold your hands like handlebars to steer the ski bike and scooter; on skis, snowboard and snowskate turn your shoulders and lean. Look at ☰ Menu and pinch (or raise both hands above your head) for the menu, and look and pinch to pick menu items and map spots. PS VR2 controllers work like Quest controllers.

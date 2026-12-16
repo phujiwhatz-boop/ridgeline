@@ -32,7 +32,7 @@ const VR=(()=>{
     const spd=P.v.length(),z=world&&world.zone?world.zone(P.p.x,P.p.z):{name:''},tr=$('trick'),pr=$('prompt'),to=$('toast'),cm=$('crashMsg');
     const trick=tr.classList.contains('on')?tr.textContent:'',msg=cm.classList.contains('on')?cm.textContent:to.classList.contains('on')?to.textContent:pr.classList.contains('on')?vrText(pr.textContent):'';
     const ch=window.MP&&MP.active&&MP.chat&&MP.chat.length?MP.chat[MP.chat.length-1]:null;if(ch!==lastChat){lastChat=ch;chatT=8}const chatTxt=ch&&chatT>0?(ch.from?ch.from+': ':'')+ch.txt:'';
-    const intro=introT>0?'Left stick steer · Right trigger go · Left trigger brake · Right grip jump · X / A tricks (hold left grip for more) · Y menu':'';
+    const intro=introT>0&&handsMode?'Pinch right: go · left: brake · both: jump or ride a lift · steer with your hands · ☰ Menu: look and pinch':introT>0?'Left stick steer · Right trigger go · Left trigger brake · Right grip jump · X / A tricks (hold left grip for more) · Y menu':'';
     const key=[uSpd(spd),uSpdL(),z.name,trick,msg,intro,state,chatTxt,talkOn].join('|');if(key===hudKey)return;hudKey=key;
     const x=HUD.x,W=1024;x.clearRect(0,0,W,360);
     x.fillStyle='rgba(12,18,28,.55)';rr(x,8,8,330,120,26);x.fill();
@@ -43,10 +43,11 @@ const VR=(()=>{
     x.textAlign='center';
     if(trick){x.font='900 58px system-ui,sans-serif';x.fillStyle='#ffb21f';x.strokeStyle='rgba(0,0,0,.55)';x.lineWidth=8;x.strokeText(trick,W/2,200,980);x.fillText(trick,W/2,200,980)}
     const m=intro||msg||chatTxt;if(m){x.font='700 34px system-ui,sans-serif';const ln=wrap(x,m,900).slice(0,3);const y0=trick?240:150,h=ln.length*42+28;x.fillStyle='rgba(12,18,28,.62)';rr(x,40,y0,W-80,h,22);x.fill();x.fillStyle='#fff';ln.forEach((l,i)=>x.fillText(l,W/2,y0+46+i*42))}
+    x.textAlign='center';x.fillStyle='rgba(12,18,28,.6)';rr(x,W-200,292,184,58,26);x.fill();x.fillStyle='#fff';x.font='800 30px system-ui,sans-serif';x.fillText('☰ Menu',W-108,332);
     HUD.t.needsUpdate=true}
 
   // ---------- menu ----------
-  let menuOn=false,sel=0,items=[],menuTitle='',menuNote='';
+  let itemRects=[],menuOn=false,sel=0,items=[],menuTitle='',menuNote='';
   const canBars=()=>STATS.kind==='bike'||STATS.kind==='scoot';
   function buildItems(){
     if(state==='paused'){menuTitle='Paused';menuNote='';items=[
@@ -69,7 +70,7 @@ const VR=(()=>{
     x.fillStyle='rgba(14,20,30,.9)';rr(x,4,4,W-8,H-8,40);x.fill();x.textAlign='center';
     x.fillStyle='#fff';x.font='900 64px system-ui,sans-serif';x.fillText(menuTitle,W/2,100,940);
     let y=140;if(menuNote){x.font='600 30px system-ui,sans-serif';x.fillStyle='#b9c4d2';for(const l of wrap(x,menuNote,880).slice(0,2)){x.fillText(l,W/2,y+14);y+=40}y+=10}
-    const per=Math.min(98,(H-80-y)/Math.max(1,items.length)),bh=per*.84,fs=Math.round(Math.min(38,bh*.46));items.forEach((it,i)=>{const on=i===sel;x.fillStyle=on?'#2d6fd6':'rgba(255,255,255,.09)';rr(x,90,y,W-180,bh,18);x.fill();x.fillStyle='#fff';x.font=(on?'800':'600')+' '+fs+'px system-ui,sans-serif';x.fillText(it.t,W/2,y+bh/2+fs*.36,W-220);y+=per});
+    const per=Math.min(98,(H-80-y)/Math.max(1,items.length)),bh=per*.84,fs=Math.round(Math.min(38,bh*.46));itemRects=[];items.forEach((it,i)=>{itemRects.push([y,y+bh]);const on=i===sel;x.fillStyle=on?'#2d6fd6':'rgba(255,255,255,.09)';rr(x,90,y,W-180,bh,18);x.fill();x.fillStyle='#fff';x.font=(on?'800':'600')+' '+fs+'px system-ui,sans-serif';x.fillText(it.t,W/2,y+bh/2+fs*.36,W-220);y+=per});
     x.font='600 26px system-ui,sans-serif';x.fillStyle='#8a94a2';x.fillText('Stick up or down to choose · A or trigger to select · B to go back',W/2,H-34);
     MENU.t.needsUpdate=true}
   // ---------- multiplayer in VR: quick chat, voice, who's here ----------
@@ -94,18 +95,16 @@ const VR=(()=>{
   function buzz(s,v,ms){try{const h=s&&s.gamepad.hapticActuators&&s.gamepad.hapticActuators[0];if(h&&h.pulse)h.pulse(clamp(v,0,1),ms)}catch(e){}}
   const dz=(v,d=.12)=>Math.abs(v)<d?0:Math.sign(v)*Math.pow((Math.abs(v)-d)/(1-d),1.35);
   const gp=new THREE.Vector3(),gq=new THREE.Vector3();
-  function barSteer(S,xrf){if(!xrf||!S.L||!S.R||!S.L.gripSpace||!S.R.gripSpace)return null;const rs=renderer.xr.getReferenceSpace();
-    const a=xrf.getPose(S.L.gripSpace,rs),b=xrf.getPose(S.R.gripSpace,rs);if(!a||!b)return null;
-    gp.set(b.transform.position.x-a.transform.position.x,b.transform.position.y-a.transform.position.y,b.transform.position.z-a.transform.position.z);
-    // measure relative to the way you're facing on the bike (after recentering), not the room
-    base.updateMatrix();gp.applyQuaternion(base.quaternion);
-    const hz=Math.hypot(gp.x,gp.z);if(hz<.12)return null;
+  function barSteer(S,xrf){if(!xrf)return null;const rs=renderer.xr.getReferenceSpace(),a=handPos(S.L,xrf,rs),b=handPos(S.R,xrf,rs);if(!a||!b)return null;
+    // positions are already measured on the rider (after recentering), not in the room
+    gp.set(b.x-a.x,b.y-a.y,b.z-a.z);const hz=Math.hypot(gp.x,gp.z);if(hz<.12)return null;
     const twist=Math.atan2(-gp.z,gp.x),tilt=Math.atan2(gp.y,hz); // twist > 0: bars turned left; tilt < 0: right hand lower
     return clamp(-twist/.42-tilt/.7,-1,1)}
 
   let curX=null;
   function input(dt,xrf){curX=xrf;
     if(!session)return;const S=srcs(),L=S.L,R=S.R;if(introT>0)introT-=dt;
+    if(!L&&!R){const Hd=hands();if(Hd.L||Hd.R||pinch.left||pinch.right){handsInput(dt,xrf,Hd);return}}
     // menus the headset can't show go straight back to riding
     if(state==='map'||state==='garage'){dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'}));return}
     const ly=av(L,3),ry=av(R,3),A=bv(R,4)>.5,B=bv(R,5)>.5,X=bv(L,4)>.5,Y=bv(L,5)>.5,tR=bv(R,0),tL=bv(L,0),gR=bv(R,1),gL=bv(L,1);
@@ -148,7 +147,7 @@ const VR=(()=>{
   // ---------- body gestures: pull the bars up to manual, swing your arms to pole on skis ----------
   const gest={manual:false,base:null,pole:0,cool:0,prev:null};
   const hp=new THREE.Vector3();
-  function handPos(s,xrf,rs){if(!s||!s.gripSpace)return null;const p=xrf.getPose(s.gripSpace,rs);if(!p)return null;const t=p.transform.position;return hp.set(t.x,t.y,t.z).applyMatrix4(base.matrix).clone()}
+  function handPos(s,xrf,rs){if(!s)return null;let p=null;if(s.hand&&xrf.getJointPose){const j=s.hand.get('wrist');if(j)p=xrf.getJointPose(j,rs)}if(!p&&s.gripSpace)p=xrf.getPose(s.gripSpace,rs);if(!p)return null;const t=p.transform.position;return hp.set(t.x,t.y,t.z).applyMatrix4(base.matrix).clone()}
   let talkOn=false;function talkHands(l,r,head){if(!window.MP||!MP.active||!MP.setTalking)return;const mouth=head.clone().add(new THREE.Vector3(0,-.11,-.07)),on=Math.min(l.distanceTo(mouth),r.distanceTo(mouth))<.2;if(on!==talkOn){talkOn=on;MP.setTalking(on);if(on)buzz(srcs().L,.1,20)}}
   function gestures(dt,S,xrf){gest.manual=false;if(!xrf||state!=='ride')return;const rs=renderer.xr.getReferenceSpace(),l=handPos(S.L,xrf,rs),r=handPos(S.R,xrf,rs);if(!l||!r){gest.prev=null;return}
     base.updateMatrix();const head=cam.position.clone().applyMatrix4(base.matrix),y=(l.y+r.y)/2-head.y,kind=STATS.kind;
@@ -228,6 +227,35 @@ const VR=(()=>{
         const tx=new THREE.CanvasTexture(c);tx.encoding=THREE.sRGBEncoding;const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,depthTest:false,transparent:true,fog:false}));s.renderOrder=999;scene.add(s);t={s,name:pl.name};TAGS.set(id,t)}
       const root=r.model.root;t.s.visible=root.visible;t.s.position.copy(root.position).y+=2.6;const d=t.s.position.distanceTo(camera.position),k=Math.max(1,d*.045);t.s.scale.set(2.4*k,.45*k,1)}}
     for(const[id,t]of TAGS)if(!live.has(id)||!session){scene.remove(t.s);t.s.material.map.dispose();TAGS.delete(id)}}
+  // ---------- hands only (Apple Vision Pro, or Quest with controllers put down) ----------
+  // pinch right: go · pinch left: brake · pinch both: jump (and ride a lift when stopped by one) · hold your hands like handlebars to steer
+  // look at a button or the map and pinch to press it (gaze and pinch on Vision Pro, point and pinch elsewhere)
+  const pinch={left:false,right:false};let handsMode=false,upT=0;
+  function hands(){const o={L:null,R:null};if(!session)return o;for(const s of session.inputSources){if(!s.hand)continue;if(s.handedness==='left')o.L=s;else if(s.handedness==='right')o.R=s}return o}
+  function handsInput(dt,xrf,Hd){if(!handsMode){handsMode=true;introT=12;hudKey=''}
+    const inMenu=!(state==='ride'||state==='lift'||state==='crash');
+    if(inMenu){for(const k of VK)keys[k]=false;AX.steer=0;if(!menuOn||menuState!==state){menuState=state;openMenu()}return}
+    if(menuOn)closeMenu();
+    const both=pinch.left&&pinch.right;
+    // hands raised above your head for a moment also opens the menu
+    if(xrf){const rs=renderer.xr.getReferenceSpace(),l=handPos(Hd.L,xrf,rs),r=handPos(Hd.R,xrf,rs);base.updateMatrix();const head=cam.position.clone().applyMatrix4(base.matrix);
+      if(l&&r&&l.y>head.y+.12&&r.y>head.y+.12){upT+=dt;if(upT>.7){upT=0;if(state==='ride'||state==='lift')pause(true);return}}else upT=0}
+    if(state==='lift'){for(const k of VK)keys[k]=false;AX.steer=0;if(edge('hb',both))liftS=1e9;return}
+    edge('hb',both);
+    let st=0;if(canBars()){const b=barSteer(Hd,xrf);if(b!=null)st=b}else{const b=bodySteer(dt,Hd,xrf);if(b!=null)st=b}AX.steer=st;
+    keys.tuck=pinch.right&&!pinch.left;keys.brake=pinch.left&&!pinch.right;keys.jump=both;keys.drift=false;keys.whipL=keys.whipR=false;keys.manual=false;keys.rewind=false;
+    if(both&&state==='ride'&&P.v.length()<2){const Lf=nearLift();if(Lf){keys.jump=false;rideLift(Lf)}}
+    gestures(dt,Hd,xrf);if(gest.manual)keys.manual=true;if(gest.pole>0){gest.pole-=dt;if(P.v.length()<7)keys.tuck=true}}
+  // a pinch or trigger while looking/pointing at a panel presses what's there
+  const rq2=new THREE.Quaternion(),rd2=new THREE.Vector3(),ro2=new THREE.Vector3(),pn2=new THREE.Vector3(),tq2=new THREE.Quaternion();
+  function rayHit(pose,mesh,pw,ph,cw,ch){if(!mesh.visible)return null;base.updateMatrix();const t=pose.transform;ro2.set(t.position.x,t.position.y,t.position.z).applyMatrix4(base.matrix);
+    rq2.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w).premultiply(base.quaternion);rd2.set(0,0,-1).applyQuaternion(rq2);
+    mesh.updateMatrix();const q=mesh.quaternion;pn2.set(0,0,1).applyQuaternion(q);const den=rd2.dot(pn2);if(Math.abs(den)<1e-4)return null;const k=mesh.position.clone().sub(ro2).dot(pn2)/den;if(k<=0)return null;
+    const loc=ro2.clone().addScaledVector(rd2,k).sub(mesh.position).applyQuaternion(tq2.copy(q).invert()),px=(loc.x/pw+.5)*cw,py=(.5-loc.y/ph)*ch;return px>=0&&py>=0&&px<=cw&&py<=ch?{px,py}:null}
+  function onSelect(e){const f=e.frame,src=e.inputSource;if(!f||!src.targetRaySpace||src.gamepad)return; // controllers use their own buttons for menusconst pose=f.getPose(src.targetRaySpace,renderer.xr.getReferenceSpace());if(!pose)return;
+    if(mapOn){const h=rayHit(pose,MAP.m,1.2,1.2,1024,1024);if(h){goTo(fromM(h.px,h.py))}return}
+    if(menuOn){const h=rayHit(pose,MENU.m,1.02,1,1024,1000);if(h){const i=itemRects.findIndex(([a,b])=>h.py>=a&&h.py<=b);if(i>=0&&items[i]){sel=i;drawMenu();items[i].f()}}return}
+    const h=rayHit(pose,HUD.m,.78,.274,1024,360);if(h&&h.px>1024-210&&h.py>280&&(state==='ride'||state==='lift'))pause(true)}
   // ---------- each frame, just before drawing ----------
   function pre(dt,xrf){
     if(!session)return;
@@ -245,8 +273,8 @@ const VR=(()=>{
   async function enter(){
     if(session||!navigator.xr)return;
     let s;try{renderer.xr.setFramebufferScaleFactor(QUALITY.high?1:.8);
-      s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']})}catch(e){toast('Could not start VR: '+(e&&e.message||e));return}
-    session=s;s.addEventListener('end',onEnd);
+      s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']})}catch(e){toast('Could not start VR: '+(e&&e.message||e));return}
+    session=s;s.addEventListener('end',onEnd);s.addEventListener('selectstart',e=>{pinch[e.inputSource.handedness]=true});s.addEventListener('selectend',e=>{pinch[e.inputSource.handedness]=false});s.addEventListener('select',onSelect);
     try{await renderer.xr.setSession(s)}catch(e){toast('Could not start VR');session=null;return}
     try{const rs=renderer.xr.getReferenceSpace();if(rs&&rs.addEventListener)rs.addEventListener('reset',()=>{needCenter=true})}catch(e){}
     try{const bl=s.renderState.baseLayer;if(bl&&'fixedFoveation' in bl)bl.fixedFoveation=1}catch(e){}
