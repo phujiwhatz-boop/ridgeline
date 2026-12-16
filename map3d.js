@@ -13,7 +13,7 @@ function buildMap3D(w){
   const uv=[],U=(x,z)=>uv.push((x-FX.x0)/(MW*MAPS),1-(z-FX.z0)/(MH*MAPS));
   for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const x=x0+i*st,z=z0+j*st,h=Hm(x,z);pos.push(x,h,z);U(x,z);
     const k=w.cell(x,z),pd=w.pd[k],sl=Math.hypot(Hm(x+st,z)-h,Hm(x,z+st)-h)/st;let c=snow.clone();
-    if(!w.free[k]&&pd>6&&h<treeline(x)&&h>2)c.lerp(forest,.55+.2*hsh(i,j,1));
+    if(!w.free[k]&&pd>6&&h<treeline(x)&&h>2)c.lerp(forest,hsh(i,j,1)<.4?.5:.08);
     if(sl>.85)c.lerp(rock,.7);
     if(w.gr[k]>.6)c.copy(groom);
     if(pd<0){const r=RUNI[w.pid[k]];if(r)c.lerp(runCol[r.diff],r.kind==='trail'?.5:r.kind==='powder'?.35:.75)}

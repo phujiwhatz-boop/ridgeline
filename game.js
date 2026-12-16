@@ -125,25 +125,35 @@ function npcGeos(){if(NPC_GEOS)return NPC_GEOS;const L=['ember','glacier','steal
   return NPC_GEOS}
 function makeNPCs(){
   npcs.forEach(n=>scene.remove(n.mesh));npcs=[];if(mode!=='fixed')return;
-  const r=rng(42),runs=RUNS.filter(r=>r.kind!=='trail');
+  const r=rng(42),runs=RUNS.filter(r=>{if(r.kind==='trail')return false;const pa=world.paths[r.id];return pa&&pa.len>120&&pa.hs[0]-pa.hs[pa.n]>15});
   // weight busy runs: greens & blues near the villages get most traffic
   const wt=r=>({green:4,blue:3,black:2,double:1}[r.diff]||2)*(r.kind==='powder'?.5:1),pool=[];runs.forEach(r=>{for(let k=0;k<Math.round(wt(r)*2);k++)pool.push(r)});
   {const geos=npcGeos();for(let i=0;i<130;i++){const gg=geos[i%geos.length],run=pool[(i*37+11)%pool.length],pa=world.paths[run.id],m=new THREE.Mesh(gg.geo,vcSmooth);m.castShadow=true;scene.add(m);
-    const base={bike:10,ski:9,board:8,scoot:8,skate:6}[gg.kind];npcs.push({mesh:m,pa,s:r()*pa.len*.9,spd:base+r()*5+(run.diff==='black'?3:0),ph:r()*6,amp:Math.min(run.w/2-4,5+r()*8),freq:.04+r()*.03,x:0,z:0,veh:true})}}
+    const base={bike:10,ski:9,board:8,scoot:8,skate:6}[gg.kind];npcs.push({mesh:m,pa,s:r()*pa.len*.9,spd:base+r()*5+(run.diff==='black'?3:0),v:6,ph:r()*6,amp:Math.min(run.w/2-4,5+r()*8),freq:.04+r()*.03,x:0,z:0,veh:true})}}
   for(let i=0;i<70;i++){const run=pool[(i*53+5)%pool.length],pa=world.paths[run.id],m=new THREE.Mesh(SKIER_GEOS[i%SKIER_GEOS.length],vcSmooth);m.castShadow=true;scene.add(m);
-    npcs.push({mesh:m,pa,s:r()*pa.len*.9,spd:7+r()*6+(run.diff==='black'?4:0),ph:r()*6,amp:Math.min(run.w/2-4,6+r()*8),freq:.045+r()*.03,x:0,z:0})}
+    npcs.push({mesh:m,pa,s:r()*pa.len*.9,spd:7+r()*6+(run.diff==='black'?4:0),v:6,ph:r()*6,amp:Math.min(run.w/2-4,6+r()*8),freq:.045+r()*.03,x:0,z:0})}
 }
-let crowd=[];
-function makeCrowd(){crowd.forEach(m=>scene.remove(m));crowd=[];if(mode!=='fixed'||!world.lifts)return;const r=rng(7),geos=npcGeos();
-  for(const L of world.lifts){if(!L.B||L.type==='carpet')continue;const k=L.type==='gondola'||L.type==='chair6'?7:L.surf?3:5;
-    for(let i=0;i<k;i++){const back=13+i*2.2+r()*1.5,side=(i%2?1:-1)*(3+r()*2.5),x=L.B.x-L.dir.x*back+L.perp.x*side,z=L.B.z-L.dir.z*back+L.perp.z*side;
-      const ski=r()<.6,m=new THREE.Mesh(ski?SKIER_GEOS[(i+L.id)%SKIER_GEOS.length]:geos[(i*3+L.id)%geos.length].geo,vcSmooth);m.position.set(x,world.H(x,z),z);m.rotation.y=Math.atan2(L.dir.x,L.dir.z)+Math.PI+(r()-.5)*.8;m.castShadow=true;m.userData.ph=r()*6;scene.add(m);crowd.push(m)}}}
+let crowd=[],lines=[];
+// lift lines: people queue behind the loading spot, shuffle forward every few seconds, and the front one boards
+function makeCrowd(){crowd.forEach(m=>scene.remove(m));crowd=[];lines=[];if(mode!=='fixed'||!world.lifts)return;const r=rng(7),geos=npcGeos();
+  for(const L of world.lifts){if(!L.B||L.type==='carpet')continue;const k=L.type==='gondola'||L.type==='chair6'?7:L.surf?3:5,q={L,k,adv:r()*k,period:(L.surf?3.5:2.6)+r()*1.5,m:[]};
+    for(let i=0;i<k;i++){const ski=r()<.6,m=new THREE.Mesh(ski?SKIER_GEOS[(i+L.id)%SKIER_GEOS.length]:geos[(i*3+L.id)%geos.length].geo,vcSmooth);m.castShadow=true;
+      m.userData={ph:r()*6,side:(i%2?1:-1)*(2.2+r()*2),slot:i,jit:r()*1.2};scene.add(m);crowd.push(m);q.m.push(m)}
+    lines.push(q)}}
+function updLines(dt){for(const q of lines){const L=q.L,far=Math.abs(L.B.x-P.p.x)>400||Math.abs(L.B.z-P.p.z)>400;q.adv+=dt/q.period;
+    const step=Math.floor(q.adv)+ss(clamp((q.adv%1-.65)/.35,0,1));
+    for(const m of q.m){m.visible=!far;if(far)continue;const u=m.userData;let s=((u.slot-step)%q.k+q.k)%q.k;
+      const back=10+s*2.4+u.jit,side=u.side*Math.min(1,s/1.5+.35),x=L.B.x-L.dir.x*back+L.perp.x*side,z=L.B.z-L.dir.z*back+L.perp.z*side;
+      const sc=s<.25?Math.max(.01,s/.25):1;m.scale.setScalar(sc);m.position.set(x,world.H(x,z),z);m.rotation.set(0,Math.atan2(L.dir.x,L.dir.z)+Math.PI+Math.sin(u.ph)*.25,Math.sin(time*.7+u.ph)*.04)}}}
 function updNPCs(dt){
-  for(const m of crowd){const far=Math.abs(m.position.x-P.p.x)>400||Math.abs(m.position.z-P.p.z)>400;m.visible=!far;if(!far)m.rotation.z=Math.sin(time*.7+m.userData.ph)*.04}
-  for(const n of npcs){n.s+=n.spd*dt;if(n.s>n.pa.len-6)n.s=4;
-    const pa=n.pa,f=n.s/pa.len*pa.n,i=Math.min(pa.n-1,f|0),t=f-i,cx=lerp(pa.xs[i],pa.xs[i+1],t),cz=lerp(pa.zs[i],pa.zs[i+1],t);
+  updLines(dt);
+  for(const n of npcs){const pa=n.pa;{const f0=n.s/pa.len*pa.n,i0=Math.min(pa.n-1,f0|0),i1=Math.min(pa.n,i0+3),seg=pa.len/pa.n*(i1-i0||1),sl=(pa.hs[i0]-pa.hs[i1])/seg;
+      // speed follows the slope: quick on steeps, slow on flats, a gentle push on any uphill bit
+      const tgt=sl<.02?2.4:clamp(n.spd*(.3+sl*3.2),2.4,n.spd*1.35);n.v+=(tgt-n.v)*Math.min(1,dt*1.4)}
+    n.s+=n.v*dt;if(n.s>pa.len-6)n.s=4;
+    const f=n.s/pa.len*pa.n,i=Math.min(pa.n-1,f|0),t=f-i,cx=lerp(pa.xs[i],pa.xs[i+1],t),cz=lerp(pa.zs[i],pa.zs[i+1],t);
     let dx=pa.xs[i+1]-pa.xs[i],dz=pa.zs[i+1]-pa.zs[i];const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
-    const ph=n.ph+n.s*n.freq,off=Math.sin(ph)*n.amp,doff=Math.cos(ph)*n.amp*n.freq;
+    const wv=clamp((n.v-3)/6,0,1),ph=n.ph+n.s*n.freq,off=Math.sin(ph)*n.amp*wv,doff=Math.cos(ph)*n.amp*n.freq*wv;
     n.x=cx-dz*off;n.z=cz+dx*off;
     const ax=Math.abs(n.x-P.p.x),az=Math.abs(n.z-P.p.z),far=ax>500||az>500;n.mesh.visible=!far;if(far)continue;n.mesh.castShadow=ax<160&&az<160;
     const y=world.H(n.x,n.z),yaw=Math.atan2(dx,dz)-Math.atan(doff);
@@ -624,7 +634,9 @@ function buildMap(){
     let l=clamp(.5+.62*dot,.42,1.12);const k=w.cell(wx,wz),pd=w.pd[k];
     let r=238,g=243,b=251;
     if(sl>.95&&h>treeline(wx)-120){r=128;g=124;b=130}
-    if(!w.free[k]&&pd>6&&h<treeline(wx)&&h>2){const t=hsh(i,j,3);r=46+t*26;g=88+t*30;b=62+t*18;l=.75+l*.3}
+    if(!w.free[k]&&pd>6&&h<treeline(wx)&&h>2){const dn=(RES.treeD?RES.treeD(wx,wz):.7)*(1-ss((h-treeline(wx)+110)/110)),t=hsh(i>>1,j>>1,3),q=hsh(i,j,5);
+      // white snow with little clusters of dark green: each speck is a tree or two
+      if(t<dn*.5&&q<.8){r=34+q*22;g=74+q*26;b=48+q*16;l=.8+l*.25}else{r=r*.97;g=g*.985;b=b*.97}}
     if(w.gr[k]>.5){r=252;g=253;b=255}
     if(h<-1.5){r=74;g=122;b=176;l=1}
     if(!inPoly(wx,wz,BOUNDARY)){r=r*.86+30;g=g*.86+30;b=b*.86+36}
@@ -657,7 +669,7 @@ function buildMap(){
 function toggleMap(){
   if(state==='map'){state=resumeTo;show(null);return}
   if(state==='ride'||state==='lift')resumeTo=state;
-  if(mode!=='fixed'){toast('The trail map is for Ridgeline Resort');return}
+  if(mode!=='fixed'){toast('The trail map only works at a resort, not in endless mode');return}
   if(!MAP3D.built)buildMap3D(world);
   MAP3D.target.set(lerp(RES.map.target[0],P.p.x,.6),300,lerp(RES.map.target[2],P.p.z,.6));
   state='map';show('map');
@@ -689,7 +701,7 @@ let miniOn=true;try{miniOn=localStorage.getItem('rl2-mini')!=='off'}catch(e){}
 function syncMini(){$('mini').style.display=miniOn?'':'none';$('pMiniOn').textContent='Minimap: '+(miniOn?'Shown':'Hidden')}
 {const rp=$('resPick');for(const R of RESORT_LIST){const b=document.createElement('button');b.className='chip'+(R.id===RES_ID?' on':'');b.textContent=R.name;b.title=R.blurb;
   b.onclick=()=>{if(R.id===RES_ID)return;if(window.MP&&MP.active){toast('Leave the lobby before switching resort');return}b.textContent='Loading '+R.name+'…';switchResort(R.id)};rp.append(b)}
-  const gf=document.querySelector('#goFixed b');if(gf)gf.textContent=RES.name+(RES.id==='ridgeline'?' Resort':'');const gs=document.querySelector('#goFixed small');if(gs&&RES.blurb)gs.textContent=RES.blurb}
+  $('mapName').textContent=RES.name+(RES.id==='ridgeline'?' Resort':'');const gf=document.querySelector('#goFixed b');if(gf)gf.textContent=RES.name+(RES.id==='ridgeline'?' Resort':'');const gs=document.querySelector('#goFixed small');if(gs&&RES.blurb)gs.textContent=RES.blurb}
 $('pCamReset').onclick=resetCam;
 let bindWait=null;
 function renderBinds(){const el=$('bindList');if(!el)return;el.innerHTML='';for(const a in BIND_DEF){const r=document.createElement('div');r.className='bindRow';const n=document.createElement('span');n.textContent=BIND_NAMES[a];

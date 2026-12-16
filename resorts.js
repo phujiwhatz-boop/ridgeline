@@ -2,6 +2,7 @@
 // ================= resorts: every mountain is its own map. Pick one on the title screen; the page reloads with it =================
 const RESORT_LIST=[
   {id:'ridgeline',name:'Ridgeline',blurb:'Three villages, a glacier and 23 lifts. The original.'},
+  {id:'thunder',name:'Thunder Crest',blurb:'One huge alpine peak with a summit tram, a glacier bowl and couloirs. For experts.'},
 ];
 const RES_ID=(()=>{let id=new URLSearchParams(location.search).get('resort');if(!id)try{id=localStorage.getItem('rl2-resort')}catch(e){}
   if(!RESORT_LIST.some(r=>r.id===id))id='ridgeline';try{localStorage.setItem('rl2-resort',id)}catch(e){}return id})();
