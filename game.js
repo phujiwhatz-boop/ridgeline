@@ -174,7 +174,7 @@ function updNPCs(dt){
 function normalAt(x,z,o){const e=1,H=world.H,h=H(x,z),fx=(H(x+e,z)-h)/e,bx=(h-H(x-e,z))/e,fz=(H(x,z+e)-h)/e,bz=(h-H(x,z-e))/e;
   const gx=Math.abs(fx-bx)>.4?(Math.abs(fx)<Math.abs(bx)?fx:bx):(fx+bx)*.5,gz=Math.abs(fz-bz)>.4?(Math.abs(fz)<Math.abs(bz)?fz:bz):(fz+bz)*.5;return o.set(-gx,1,-gz).normalize()}
 function setFw(n){fw.set(Math.sin(P.yaw),0,Math.cos(P.yaw));fw.addScaledVector(n,-fw.dot(n)).normalize();rt.crossVectors(fw,n).normalize()}
-function placeAt(x,z,yaw,spd=0){REW.buf.length=0;if(world.lifts)for(const L of world.lifts)if(L.own)L.own.visible=false;P.p.set(x,world.H(x,z),z);P.yaw=yaw;P.v.set(Math.sin(yaw),0,Math.cos(yaw)).multiplyScalar(spd);
+function placeAt(x,z,yaw,spd=0){P.sw=false;P.landSw=false;P.grind=null;REW.buf.length=0;if(world.lifts)for(const L of world.lifts)if(L.own)L.own.visible=false;P.p.set(x,world.H(x,z),z);P.yaw=yaw;P.v.set(Math.sin(yaw),0,Math.cos(yaw)).multiplyScalar(spd);
   Object.assign(P,{lean:0,onGround:true,flip:0,flipV:0,spin:0,spinV:0,whip:0,maxWhip:0,airT:0,charge:0,slip:0,mode:'carve',hockeySide:0,dip:0,driftT:0,man:false,manA:0,manBal:0,carveE:0,carveSide:0,trail:false});
   smN.set(0,1,0);tracks.cut();P.safe=[];Object.assign(SU,{yf:0,vf:0,yr:0,vr:0,sf:world.relief(x,z),sr:world.relief(x,z),hy:0,hv:0,cf:0,cr:0,ym:0,pitch:0,absorb:0,clunk:0});if(world.update)world.update(x,z,30);
   chaseDir.set(Math.sin(yaw),0,Math.cos(yaw));chasePos.copy(P.p).addScaledVector(chaseDir,-6);chasePos.y=Math.max(P.p.y+2.6,world.H(chasePos.x,chasePos.z)+1.3)}
@@ -226,6 +226,7 @@ function endManual(dropped){
     popTrick('Manual'+(P.combo>1?`  ×${P.combo}`:''),`+${pts.toLocaleString()} · ${t.toFixed(1)} s`)}
   if(dropped){P.dip+=.12;thud(3)}
 }
+const SWV=new THREE.Vector3();
 function groundStep(dt){
   const inS=AX.steer!=null?AX.steer:(keys.right?1:0)-(keys.left?1:0);
   // edge build-up: lean grows progressively so turns "scoop" in
@@ -255,7 +256,7 @@ function groundStep(dt){
   if(edge>.3)P.lastSide=Math.sign(P.lean);
   if(STATS.wobble&&spd>STATS.wobble){P.wob=(P.wob||0)+(spd-STATS.wobble)*dt*(keys.tuck?.5:.9);P.lean+=Math.sin(time*17)*Math.min(.06,(spd-STATS.wobble)*.004);if(P.wob>8){P.wob=0;crash('Speed wobbles');return}}else P.wob=Math.max(0,(P.wob||0)-dt*2);
   setFw(nrm);
-  const vf=P.v.dot(fw),vl=P.v.dot(rt);
+  const vf=P.v.dot(fw),vl=P.v.dot(rt);if(spd>1.5)P.sw=vf<0;const fwd=SWV.copy(fw).multiplyScalar(P.sw?-1:1);
   P.slip=Math.atan2(Math.abs(vl),Math.abs(vf)+.001);
   // edges hold: lateral velocity is killed up to the grip limit (strong on groomers, a bit less in powder)
   const grip=(md==='carve'?(lerp(17*STATS.float,26*STATS.grip,groom)+10*edge)*(keys.tuck&&!P.man?.85:1):md==='drift'?3.4:6)*(P.recover>0?.15:1)*(SU.front<.03&&world.relief(P.p.x,P.p.z)>0?.55:1);
@@ -267,11 +268,11 @@ function groundStep(dt){
   // carving: the edges bite, pump you forward through the arc and store energy for the edge change
   const latAcc=Math.abs(yawRate)*spd,cleanCarve=md==='carve'&&!P.man&&edge>.3&&P.slip<.22&&spd>5;
   P.edgeVis+=((cleanCarve?edge:0)-P.edgeVis)*Math.min(1,dt*6);
-  if(cleanCarve){P.carveE=Math.min(4.5,P.carveE+latAcc*dt*.075*(1-Math.min(.7,PD*1.6)));P.v.addScaledVector(fw,Math.min(latAcc,22)*.038*dt)}
+  if(cleanCarve){P.carveE=Math.min(4.5,P.carveE+latAcc*dt*.075*(1-Math.min(.7,PD*1.6)));P.v.addScaledVector(fwd,Math.min(latAcc,22)*.038*dt)}
   else if(P.slip>.35)P.carveE*=Math.exp(-3*dt);
   const side=edge>.3?Math.sign(P.lean):0;
   if(P.carveSide&&side!==P.carveSide&&md==='carve'&&!P.man){
-    if(P.carveE>.7){const b=Math.min(3,P.carveE*.68);P.v.addScaledVector(fw,b);P.boostFx=1;whoosh(b);
+    if(P.carveE>.7){const b=Math.min(3,P.carveE*.68);P.v.addScaledVector(fwd,b);P.boostFx=1;whoosh(b);
       P.carveChain=time-P.lastBoost<2.8?P.carveChain+1:1;P.lastBoost=time;if(P.carveChain>=5)challenge('carve');if(P.carveChain>=10)challenge('carve10');
       for(let q=0;q<26;q++){const sd=-P.carveSide,o=Math.random()*1.6-.2;emit(P.p.x+fw.x*o,P.p.y+.1,P.p.z+fw.z*o,P.v.x*.35+rt.x*sd*(3+Math.random()*4),1.5+Math.random()*3,P.v.z*.35+rt.z*sd*(3+Math.random()*4))}}
     P.carveE=0;P.carveSide=side;
@@ -283,7 +284,7 @@ function groundStep(dt){
   const kd=((keys.tuck&&md==='carve'&&!pushing&&!P.man?.0028:.0045)+(1-groom)*.0015/STATS.float+PD*.004/FL)/STATS.drag;
   if(PD>.18&&spd>6){P.powDist+=spd*dt;if(P.powDist>500)challenge('powder');if(P.powDist>2000)challenge('powder2');if(PD>.45)challenge('deep')}
   const ns=Math.max(0,spd-(mu*G*nrm.y+kd*spd*spd)*dt);if(spd>1e-4)P.v.multiplyScalar(ns/spd);
-  P.pushPh=pushing||P.pushT>0?clamp(1-P.pushT/.42,0,1):0;P.pushT-=dt;if(pushing&&P.pushT<=0){const imp=Math.min(2.2,.7+Math.max(0,7-P.v.length())*.3)*(STATS.push||1);P.v.addScaledVector(fw,imp);P.pushT=.42;P.pushSide=-(P.pushSide||1);P.dip+=.07;thud(2)}
+  P.pushPh=pushing||P.pushT>0?clamp(1-P.pushT/.42,0,1):0;P.pushT-=dt;if(pushing&&P.pushT<=0){const imp=Math.min(2.2,.7+Math.max(0,7-P.v.length())*.3)*(STATS.push||1);P.v.addScaledVector(fwd,imp);P.pushT=.42;P.pushSide=-(P.pushSide||1);P.dip+=.07;thud(2)}
   if(P.v.length()<1.2)P.stillT+=dt;else P.stillT=0;
   // manual balance (W forward, S back). It's unstable: it keeps tipping the way it's leaning.
   if(P.man){P.manT+=dt;P.manN+=((Math.random()-.5)*9-P.manN)*Math.min(1,dt*2.5);
@@ -365,7 +366,9 @@ function airStep(dt){
     P.p.y=hg;P.onGround=true;
     const pwL=powderAt(P.p.x,P.p.z),hop=P.airT<.4&&Math.abs(P.spin)<1&&Math.abs(P.flip)<1;
     if(Math.abs(mis)>.8+(hop?.5:0)+pwL*1.2){crash(mis>0?'Nose-dived the landing':'Landed on the tail');return}
-    if(c<.55-(hop?.25:0)-pwL*.4){crash(Math.abs(P.spin)>2?'Over-rotated the spin':'Landed sideways');return}
+    // landing backwards (switch / fakie) is fine; only sideways takes you out
+    if(Math.abs(c)<.55-(hop?.25:0)-pwL*.4){crash(Math.abs(P.spin)>2?'Over-rotated the spin':'Landed sideways');return}
+    P.landSw=c<0&&vt>2;
     if(Math.abs(P.whip)>.45){crash('Landed mid-whip');return}
     for(const d of vehTricks()){if(d.type==='hold'){const h=P.tk.hold[d.id];if(h&&h.a>.6){crash('Landed still holding the '+d.name.toLowerCase());return}}
       else if(d.type==='rot'){const r=P.tk.rot[d.id];if(r&&r.ph>=0){if(r.ph>.8){r.n++;r.ph=-1}else if(r.ph<.1)r.ph=-1;else{crash('Landed mid-'+d.name.toLowerCase());return}}}}
@@ -379,7 +382,7 @@ function airStep(dt){
   }
 }
 function landTrick(){
-  const nf=Math.round(P.flip/TAU),sp=Math.round(Math.abs(P.spin)/TAU),deg=sp*360,m=n=>n===2?'Double ':n>=3?'Triple ':'';
+  const nf=Math.round(P.flip/TAU),hs=Math.round(Math.abs(P.spin)/Math.PI),sp=hs/2,deg=hs*180,m=n=>n===2?'Double ':n>=3?'Triple ':'';
   let name='',pts=0;
   if(nf>0&&sp){name=m(nf)+'Misty '+deg;pts=nf*1400+sp*700+800;challenge('misty')}
   else if(nf<0&&sp){name=m(-nf)+'Cork '+deg;pts=-nf*1300+sp*700+600;challenge('misty')}
@@ -391,6 +394,7 @@ function landTrick(){
   if(P.tk)for(const d of vehTricks()){if(d.type==='hold'){const h=P.tk.hold[d.id];if(h&&h.t>.22){parts.push(d.name);pts+=d.pts+Math.round(h.t*450);if(TRICK_CH[d.id])challenge(TRICK_CH[d.id]);if(STATS.kind==='board'&&h.t>=1&&d.id!=='shifty')challenge('grab')}}
     else if(d.type==='rot'){const r=P.tk.rot[d.id];if(r&&r.n){parts.push(m(r.n)+d.name);pts+=Math.round(d.pts*r.n*(r.n>1?1.3:1));if(TRICK_CH[d.id])challenge(TRICK_CH[d.id])}}}
   if(parts.length){name=name?name+' + '+parts.join(' + ').toLowerCase():parts.join(' + ')}
+  if(P.landSw&&name)name=(STATS.kind==='bike'||STATS.kind==='scoot'?'Fakie ':'Switch ')+name;else if(P.landSw&&P.airT>.5)name=STATS.kind==='bike'||STATS.kind==='scoot'?'Fakie landing':'Switch landing';
   const trickd=parts.length>0;
   if(STATS.kind==='skate'&&P.airT>.35&&!P.takeoffAt?.kick){name=name||'Ollie';challenge('ollie')}
   const T=P.takeoffAt;
@@ -512,9 +516,9 @@ function updateCamera(dt){
     f0.copy(P.v).setY(0);if(f0.lengthSq()<.01)f0.set(Math.sin(P.yaw),0,Math.cos(P.yaw));f0.normalize().setY(-.5).normalize();u0.copy(smN);tilt=0;k=Math.min(1,dt*4);
     roll+=(1.3-roll)*Math.min(1,dt*3);eh+=(.35-eh)*Math.min(1,dt*4);
   }else if(P.onGround){
-    f0.copy(fw);u0.copy(smN);tilt=.3-P.manA*.55;
+    f0.copy(fw);if(P.sw)f0.negate();u0.copy(smN);tilt=.3-P.manA*.55;
     const rt0=P.mode==='hockey'?P.hockeySide*.12:P.mode==='drift'?P.lean*.1:P.lean*.13+P.edgeVis*Math.sign(P.lean)*.17;
-    roll+=(rt0-roll)*Math.min(1,dt*7);
+    roll+=(rt0*(P.sw?-1:1)-roll)*Math.min(1,dt*7);
   }else{
     const c=Math.cos(P.flip),s=Math.sin(P.flip);tmp.set(Math.sin(P.yaw),0,Math.cos(P.yaw));
     f0.copy(tmp).multiplyScalar(c);f0.y-=s;u0.copy(tmp).multiplyScalar(s);u0.y+=c;
@@ -536,7 +540,7 @@ function updateCamera(dt){
   fovTo(clamp(72+spd*.6+(keys.tuck&&P.onGround?4:0)+P.boostFx*8,72,112),dt);
   // first-person: pose the same bike + rider, then anchor it so the rider's eye sits at the camera
   const cb=cockpit.root;cb.visible=state==='ride';
-  steerA+=((P.onGround?(P.mode==='hockey'?-P.hockeySide*.15:-P.lean*.32):0)-steerA)*Math.min(1,dt*12);
+  steerA+=((P.onGround?(P.mode==='hockey'?-P.hockeySide*.15:-P.lean*.32)*(P.sw?-1:1):0)-steerA)*Math.min(1,dt*12);
   if(cb.visible){const vt=tilt;cb.position.set(0,0,0);cb.rotation.set(0,0,0);posePlayer(cockpit,dt);cb.updateMatrixWorld(true);
     const E=cockpit.R.head.getWorldPosition(tmp2);camera.worldToLocal(E);E.add(XRON?tmp.set(0,.06,-.03):tmp.set(0,.08,{skate:.12,board:.12,ski:.15}[STATS.kind]||.5));eyeY=E.y;
     if(XRON){cb.rotation.set(0,0,0);cb.position.copy(E).negate()}else{E.applyAxisAngle(XAX,vt);cb.rotation.set(vt,0,0);cb.position.copy(E).negate()}}
