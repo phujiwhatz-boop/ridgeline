@@ -4,7 +4,7 @@ const RESORT_LIST=[
   {id:'ridgeline',name:'Ridgeline',blurb:'Three villages, a glacier and 23 lifts. The original.'},
   {id:'heavenly',name:'Heavenly',blurb:'The real Heavenly, Lake Tahoe: California and Nevada, 1,000 m of vertical and lake views.'},
   {id:'mammoth',name:'Mammoth Mountain',blurb:'The real Mammoth, California: 25 lifts, 180+ runs and 900 m of vertical to the Top of the Sierra.'},
-  {id:'thunder',name:'Thunder Crest',blurb:'One huge alpine peak with a summit tram, a glacier bowl and couloirs. For experts.'},
+  {id:'thunder',name:'Thunder Crest',blurb:'Rebuilt: one big peak with 1,280 m of vertical, two bowls and a summit tram. Every run leads back to a lift.'},
   {id:'bearvalley',name:'Bear Valley',blurb:'The real Bear Valley, California: OpenStreetMap runs and lifts on real elevation.'},
   {id:'snowmass',name:'Snowmass',blurb:'The real Snowmass, Colorado: 1,400 m of vertical, 17 lifts and the Cirque, on real elevation.'},
 ];
