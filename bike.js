@@ -153,74 +153,156 @@ function poseSkate(B,c){
 }
 // ---------- model ----------
 const unitCyl=new THREE.CylinderGeometry(1,1,1,12);
+// a soft studio-and-sky reflection map for vehicles and gear, built once (makes paint, chrome and goggles look like real materials)
+let VEH_ENV=null;
+function vehEnv(){if(VEH_ENV)return VEH_ENV;try{const pm=new THREE.PMREMGenerator(renderer),sc=new THREE.Scene();
+  const g=new THREE.SphereGeometry(50,32,16),cols=[],pos=g.attributes.position;for(let i=0;i<pos.count;i++){const y=pos.getY(i)/50,c=y>0?new THREE.Color(0xdfe9f5).lerp(new THREE.Color(0x5f8fd0),Math.pow(y,.6)):new THREE.Color(0xe8edf2).lerp(new THREE.Color(0x7a8088),Math.min(1,-y*2.5));cols.push(c.r,c.g,c.b)}
+  g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));sc.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide})));
+  for(const[x,y,z,w,h,k]of[[20,30,10,30,12,3.5],[-25,18,-15,18,8,2],[0,40,-25,14,14,2.6]]){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(k,k,k*.97),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);sc.add(m)}
+  VEH_ENV=pm.fromScene(sc,.02).texture;pm.dispose()}catch(e){VEH_ENV=null}return VEH_ENV}
+// joints between limb segments: round caps at both ends so arms and legs read as one smooth shape
+const _jv=new THREE.Vector3(),_ju=new THREE.Vector3();
+function finishRider(B){const R=B.R;if(!R)return;if(!B.joints){B.joints=[];const mk=(seg)=>{const s=new THREE.Mesh(new THREE.SphereGeometry(1,14,10),seg.material);s.castShadow=true;B.body.add(s);return s};
+    for(const k of['thighL','thighR','shinL','shinR','uaL','uaR','faL','faR'])B.joints.push([R[k],mk(R[k]),mk(R[k])])}
+  for(const[seg,a,b]of B.joints){const v=seg.visible;a.visible=b.visible=v;if(!v)continue;const l=seg.scale.y,r=seg.scale.x,tp=seg.userData.taper||1;_ju.set(0,1,0).applyQuaternion(seg.quaternion);
+    a.position.copy(seg.position).addScaledVector(_ju,-l/2);a.scale.setScalar(r*.99);b.position.copy(seg.position).addScaledVector(_ju,l/2);b.scale.setScalar(r*tp*.99)}
+  // the jacket is wider than it is deep
+  if(R.torso){R.torso.scale.x*=1.22;R.torso.scale.z*=.88}}
 function setSeg(m,a,b,r0){const d=tmpB.copy(b).sub(a),l=d.length();m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(UP,d.normalize());m.scale.set(r0,l,r0)}
 const tmpB=V3();
 function makeBike(fp=false){
   const S=bikeStats(),L=LIVERIES.find(l=>l.id===BUILD.livery)||LIVERIES[0],O=OUTFITS.find(o=>o.id===BUILD.outfit)||OUTFITS[0];
   const frameC=C(BUILD.frameCol||L.frame),accC=C(BUILD.accentCol||L.accent),skiC=C(L.ski);
-  const mat=(c,r=.5,m=.15)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
-  const mFrame=mat(frameC,.42,.25),mAcc=mat(accC,.45,.2),mBlack=mat(C(0x17191d),.45,.3),mGold=mat(C(0xd4a23c),.3,.6),mBar=mat(C(0x2e3238),.35,.7),
-    mSki=mat(skiC,.35,.15),mBase=mat(C(0x101114),.5,.1),mRub=mat(C(0x121316),.95,0),mSteel=mat(C(0x9aa3ad),.35,.8),
-    mJacket=mat(C(O.jacket),.85,0),mPants=mat(C(O.pants),.9,0),mGlove=mat(C(0x1d2026),.85,0),mHelmet=mat(C(O.helmet),.35,.1),mGog=mat(C(0xffb347),.15,.4),mBoot=mat(C(0x2a2e36),.8,0);
+  // materials: glossy clear-coated paint, anodised and polished metal, rubber, matte fabric; all pick up a soft sky reflection
+  const env=vehEnv();
+  const mat=(c,r=.5,m=.15,x={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:r,metalness:m,envMap:env,envMapIntensity:.85},x));
+  const paint=(c,r=.28)=>new THREE.MeshPhysicalMaterial({color:c,roughness:r,metalness:.35,clearcoat:1,clearcoatRoughness:.08,envMap:env,envMapIntensity:1});
+  const mFrame=paint(frameC),mAcc=paint(accC,.34),mBlack=mat(C(0x1a1c20),.42,.45),mGold=mat(C(0xd9a441),.22,.85),mBar=mat(C(0x2b2f36),.3,.8),
+    mSki=paint(skiC,.3),mBase=mat(C(0x0d0e10),.55,.1),mRub=mat(C(0x141518),.92,0),mSteel=mat(C(0xb9c1ca),.2,.92),mChrome=mat(C(0xe8ecf0),.08,1),mAlu=mat(C(0x9aa2ab),.32,.85),
+    mSpring=mat(frameC.clone().lerp(C(0xffd23a),.65),.3,.55),mBlue=mat(C(0x2b6fe0),.25,.8),
+    mJacket=mat(C(O.jacket),.82,0,{envMapIntensity:.25}),mPants=mat(C(O.pants),.88,0,{envMapIntensity:.2}),mGlove=mat(C(0x1d2026),.75,0,{envMapIntensity:.3}),
+    mHelmet=paint(C(O.helmet),.3),mGog=mat(C(0xffa53a),.05,.9,{envMapIntensity:1.6}),mBoot=mat(C(0x2a2e36),.55,.1),mTrim=mat(C(O.jacket).lerp(C(0xffffff),.55),.7,0,{envMapIntensity:.25}),mSkin=mat(C(0xe0b08e),.65,0,{envMapIntensity:.15}),mGaiter=mat(C(O.pants).lerp(C(0x555a63),.4),.9,0,{envMapIntensity:.15}),mPack=mat(C(0x2c3036),.8,0,{envMapIntensity:.2});
   const root=new THREE.Group(),tiltG=new THREE.Group(),inner=new THREE.Group(),whipG=new THREE.Group(),frameG=new THREE.Group(),swingG=new THREE.Group(),steerG=new THREE.Group(),lowersG=new THREE.Group(),body=new THREE.Group();
   root.add(tiltG);tiltG.position.set(0,0,1.05);tiltG.add(inner);inner.position.set(0,0,-1.05);inner.add(whipG,body);
   const BAR=V3(0,1.06,-.34);whipG.position.copy(BAR);whipG.add(frameG);frameG.position.copy(BAR).negate();
   const add=(g,geo,m,p,r,s)=>{const o=new THREE.Mesh(geo,m);if(p)o.position.copy(p);if(r)o.rotation.set(r[0],r[1],r[2]);if(s)o.scale.copy(s);o.castShadow=true;g.add(o);return o};
   const tube=(g,a,b,r,m)=>{const o=new THREE.Mesh(unitCyl,m);setSeg(o,V3(...a),V3(...b),r);o.castShadow=true;g.add(o);return o};
+  // tapered tube with smooth (sphere) ends so joints look welded, not cut
+  const tt=(g,a,b,r0,r1,m,ends=true)=>{a=V3(...a);b=V3(...b);const o=new THREE.Mesh(new THREE.CylinderGeometry(r1,r0,1,18,1,true),m);setSeg(o,a,b,1);o.castShadow=true;g.add(o);
+    if(ends){add(g,new THREE.SphereGeometry(r0,16,10),m,a);add(g,new THREE.SphereGeometry(r1,16,10),m,b)}return o};
+  const ct=(g,pts,r,m,seg=40)=>add(g,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>V3(...p))),seg,r,14,false),m);
+  const rbox=(w,h,d,rad=.01)=>{const sh=new THREE.Shape(),x=w/2-rad,y=h/2-rad;sh.moveTo(-x,-h/2);sh.lineTo(x,-h/2);sh.quadraticCurveTo(w/2,-h/2,w/2,-y);sh.lineTo(w/2,y);sh.quadraticCurveTo(w/2,h/2,x,h/2);sh.lineTo(-x,h/2);sh.quadraticCurveTo(-w/2,h/2,-w/2,y);sh.lineTo(-w/2,-y);sh.quadraticCurveTo(-w/2,-h/2,-x,-h/2);
+    const g=new THREE.ExtrudeGeometry(sh,{depth:Math.max(.001,d-2*rad*.6),bevelEnabled:true,bevelThickness:rad*.6,bevelSize:rad*.5,bevelSegments:2,curveSegments:4});g.translate(0,0,-(d-2*rad*.6)/2);return g};
+  const bolt=(g,p,r=.006,ax='x')=>add(g,new THREE.CylinderGeometry(r,r,.008,8),mSteel,p,ax==='x'?[0,0,Math.PI/2]:ax==='z'?[Math.PI/2,0,0]:null);
   const dh=part('frame').dh,hard=S.hard,wf=dh?.02:0;
   // geometry anchors (frame space)
   const HT_T=V3(0,.96,-.38),HT_B=V3(0,.8,-.45+wf),BB=V3(0,.33,.03),ST_T=V3(0,.9,.14),PIV=V3(0,.46,.02),RA=V3(0,.17,.58),FA=V3(0,.17,-.66-wf*3);
-  tube(frameG,HT_B.toArray(),HT_T.toArray(),.034,mFrame);
-  tube(frameG,[0,.92,-.36],[0,.86,.1],.026,mFrame);                     // top tube
-  tube(frameG,HT_B.toArray(),BB.toArray(),.034,mFrame);                // down tube
-  tube(frameG,BB.toArray(),ST_T.toArray(),.026,mFrame);                // seat tube
-  tube(frameG,[0,.86,.1],[0,.78,.06],.02,mFrame);
-  add(frameG,new THREE.BoxGeometry(.07,.09,.12),mBlack,V3(0,.33,.03));   // BB shell
-  add(frameG,new THREE.BoxGeometry(.13,.04,.22),mBlack,V3(0,.96,.16),[-.12,0,0]); // short saddle
-  for(const s of[-1,1]){add(frameG,new THREE.BoxGeometry(.11,.025,.09),mBlack,V3(s*.13,.33,.03));tube(frameG,[s*.03,.33,.03],[s*.09,.33,.03],.012,mSteel)} // pegs
-  const decal=(L.pattern==='stripe'||L.pattern==='two');if(decal){const d=add(frameG,new THREE.BoxGeometry(.075,.12,.25),mAcc,V3(0,.58,-.2));d.rotation.x=-.85}
-  // rear: swingarm pivots at PIV, carries the rear ski mount
+  // ---- front triangle: hydroformed tubes, tapered head tube, gussets ----
+  tt(frameG,HT_B.clone().add(V3(0,-.03,-.012)).toArray(),HT_T.clone().add(V3(0,.025,.006)).toArray(),.046,.04,mFrame,false);
+  add(frameG,new THREE.CylinderGeometry(.05,.05,.018,20),mBlack,HT_T.clone().add(V3(0,.03,.008)),[-.4,0,0]);   // headset cups
+  add(frameG,new THREE.CylinderGeometry(.052,.052,.02,20),mBlack,HT_B.clone().add(V3(0,-.035,-.014)),[-.4,0,0]);
+  ct(frameG,[[0,.83,-.43],[0,.66,-.3],[0,.46,-.12],[0,.35,.0]],.04,mFrame);            // down tube, curved
+  ct(frameG,[[0,.935,-.37],[0,.905,-.18],[0,.875,.02],[0,.86,.12]],.03,mFrame);           // top tube
+  ct(frameG,[[0,.34,.04],[0,.55,.08],[0,.74,.11],[0,.9,.14]],.032,mFrame);                // seat tube
+  add(frameG,new THREE.SphereGeometry(.036,16,10),mFrame,V3(0,.86,.13));
+  {const gs=new THREE.Shape();gs.moveTo(0,0);gs.lineTo(.13,-.02);gs.lineTo(0,-.12);gs.lineTo(0,0);const g=new THREE.ExtrudeGeometry(gs,{depth:.016,bevelEnabled:true,bevelThickness:.004,bevelSize:.004,bevelSegments:1});g.rotateY(-Math.PI/2);g.translate(.008,0,0);
+    add(frameG,g,mFrame,V3(0,.93,-.36),[.3,0,0])}
+  add(frameG,rbox(.09,.1,.13,.02),mBlack,V3(0,.33,.03));                                // bottom bracket / peg mount
+  for(const s of[-1,1])add(frameG,rbox(.012,.05,.045,.004),mBlack,V3(s*.028,.8,-.15),[.6,0,0]);   // shock tabs
+  // livery on the down tube and top tube
+  if(L.pattern==='two'||L.pattern==='stripe'){ct(frameG,[[0,.62,-.27],[0,.55,-.2],[0,.48,-.13]],.0415,mAcc,12);if(L.pattern==='stripe')ct(frameG,[[0,.925,-.3],[0,.9,-.14]],.031,mAcc,8)}
+  else if(L.pattern==='fade'){ct(frameG,[[0,.44,-.1],[0,.37,-.03]],.0415,mAcc,8)}
+  // seatpost, clamp and a shaped saddle with rails
+  tt(frameG,[0,.88,.135],[0,.99,.16],.016,.016,mBlack,false);add(frameG,new THREE.CylinderGeometry(.038,.038,.025,18),mAlu,V3(0,.905,.143),[.22,0,0]);
+  {const sh=new THREE.Shape();sh.moveTo(0,-.13);sh.bezierCurveTo(.075,-.13,.08,-.02,.04,.03);sh.bezierCurveTo(.025,.08,.03,.13,0,.135);sh.bezierCurveTo(-.03,.13,-.025,.08,-.04,.03);sh.bezierCurveTo(-.08,-.02,-.075,-.13,0,-.13);
+    const g=new THREE.ExtrudeGeometry(sh,{depth:.022,bevelEnabled:true,bevelThickness:.014,bevelSize:.012,bevelSegments:3,curveSegments:10});g.rotateX(Math.PI/2);g.translate(0,.011,0);
+    add(frameG,g,mBlack,V3(0,1.0,.165),[-.1,0,0]);add(frameG,new THREE.BoxGeometry(.012,.004,.16),mAcc,V3(0,1.031,.17),[-.1,0,0]);
+    for(const s of[-1,1])tt(frameG,[s*.02,.985,.1],[s*.02,.995,.23],.0035,.0035,mSteel,false)}
+  // platform pegs with grip pins
+  for(const s of[-1,1]){const px=s*.135;add(frameG,rbox(.1,.022,.1,.008),mAlu,V3(px,.33,.03));tt(frameG,[s*.045,.33,.03],[s*.085,.33,.03],.011,.011,mSteel,false);
+    for(const dx of[-.035,0,.035])for(const dz of[-.035,.035])add(frameG,new THREE.CylinderGeometry(.0035,.0035,.012,6),mSteel,V3(px+dx,.345,.03+dz))}
+  // ---- rear end: swingarm (chainstays + seatstays) pivots at PIV and carries the rear ski ----
   swingG.position.copy(PIV);frameG.add(swingG);
-  const rp=v=>v.clone().sub(PIV);
-  for(const s of[-1,1]){tube(swingG,[s*.05,0,0],[s*.06,rp(RA).y,rp(RA).z],.018,hard?mFrame:mAcc);tube(swingG,[s*.06,rp(ST_T).y-.12,rp(ST_T).z-.02],[s*.06,rp(RA).y,rp(RA).z],.014,hard?mFrame:mAcc)}
-  add(swingG,new THREE.BoxGeometry(.16,.05,.09),mBlack,rp(RA).add(V3(0,-.02,0)));
-  const rearSki=new THREE.Group();rearSki.position.copy(rp(RA)).add(V3(0,-.12,0));swingG.add(rearSki);
-  const shock=hard?null:add(frameG,unitCyl,mGold);const shockBody=hard?null:add(frameG,unitCyl,mBlack);
-  const SH_A=V3(0,.8,-.16),SH_B_local=V3(0,.12,.12); // shock mount on frame / on swingarm (swing space)
-  // steering: rotates about head tube axis; lowers slide up the fork with compression
+  const rp=v=>v.clone().sub(PIV),ra=rp(RA),sk2=V3(0,.17,.1);
+  const armM=hard?mFrame:mFrame;
+  for(const s of[-1,1]){tt(swingG,[s*.045,0,0],[s*.07,ra.y+.02,ra.z-.02],.024,.017,armM);tt(swingG,[s*.07,ra.y+.02,ra.z-.02],[s*.045,sk2.y,sk2.z],.016,.019,armM)}
+  add(swingG,rbox(.1,.07,.05,.012),mBlack,V3(0,0,0));                                    // main pivot
+  for(const s of[-1,1])add(swingG,new THREE.CylinderGeometry(.03,.03,.012,16),mAlu,V3(s*.055,0,0),[0,0,Math.PI/2]);
+  add(swingG,rbox(.15,.05,.08,.012),mBlack,ra.clone().add(V3(0,-.005,0)));               // dropout / ski mount
+  add(swingG,rbox(.1,.035,.04,.01),mBlack,sk2.clone());
+  const rearSki=new THREE.Group();rearSki.position.copy(ra).add(V3(0,-.12,0));swingG.add(rearSki);
+  // shock: black body + reservoir, polished shaft and a coloured coil spring that really compresses
+  const shock=hard?null:add(frameG,unitCyl,mChrome);const shockBody=hard?null:add(frameG,unitCyl,mBlack);
+  const SH_A=V3(0,.8,-.16),SH_B_local=V3(0,.12,.12);
+  let spring=null;if(!hard){const pts=[],turns=7,L0=.16;for(let k=0;k<=turns*24;k++){const t=k/(turns*24),a=t*turns*Math.PI*2;pts.push(V3(Math.cos(a)*.03,t*L0-L0/2,Math.sin(a)*.03))}
+    const sg=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),turns*24,.0055,6,false);spring=add(frameG,sg,mSpring);spring.userData.L0=L0;
+    shockBody.add(new THREE.Mesh(new THREE.CylinderGeometry(.75,.75,.35,12),mBlue).translateY(-.15).translateX(1.2))}
+  // ---- steering: head-tube axis; fork lowers slide on polished stanchions ----
   const axis=HT_T.clone().sub(HT_B).normalize();
   steerG.position.copy(HT_B);steerG.quaternion.setFromUnitVectors(UP,axis);frameG.add(steerG);
   const sp=v=>v.clone().sub(HT_B).applyQuaternion(steerG.quaternion.clone().invert());
   const crown=sp(HT_B);const axleL=sp(FA);
-  add(steerG,new THREE.BoxGeometry(.2,.035,.08),mBlack,crown.clone().add(V3(0,-.03,0)));
-  if(S.dc)add(steerG,new THREE.BoxGeometry(.2,.035,.07),mBlack,sp(HT_T).add(V3(0,.02,0)));
-  for(const s of[-1,1]){tube(steerG,[s*.06,crown.y+(S.dc?.2:0),crown.z],[s*.06,crown.y-.34,crown.z],.019,mGold)}
+  add(steerG,rbox(.2,.045,.075,.018),mBlack,crown.clone().add(V3(0,-.035,0)));
+  if(S.dc)add(steerG,rbox(.2,.04,.065,.016),mBlack,sp(HT_T).add(V3(0,.035,0)));
+  for(const s of[-1,1]){tt(steerG,[s*.062,crown.y+(S.dc?.21:0),crown.z],[s*.062,crown.y-.34,crown.z],.019,.019,mChrome,false);
+    add(steerG,new THREE.CylinderGeometry(.021,.021,.012,16),mBlue,V3(s*.062,crown.y+(S.dc?.215:.0)+.004,crown.z))}
   const bars=new THREE.Group();bars.position.copy(sp(HT_T));steerG.add(bars);
-  tube(bars,[0,0,0],[0,.07,0],.02,mBlack);
-  const bw=part('bars').width,barPts=[[-bw,.09,0],[-.16,.09,0],[-.08,.06,0],[.08,.06,0],[.16,.09,0],[bw,.09,0]].map(p=>V3(...p));
-  add(bars,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(barPts),30,.014,8,false),mBar);
-  for(const s of[-1,1])tube(bars,[s*(bw-.11),.09,0],[s*bw,.09,0],.019,mRub);
+  // stem, top cap, riser bars, lock-on grips with collars and bar-end plugs
+  add(bars,new THREE.CylinderGeometry(.021,.021,.13,16),mBlack,V3(0,.065,0));for(const y of[.03,.06,.09])add(bars,new THREE.CylinderGeometry(.024,.024,.004,16),mAlu,V3(0,y,0));add(bars,new THREE.CylinderGeometry(.024,.024,.006,16),mBlue,V3(0,.133,0));
+  add(bars,rbox(.06,.045,.09,.012),mBlack,V3(0,.115,-.03));for(const dx of[-.018,.018])bolt(bars,V3(dx,.115,-.078),.005,'z');
+  const bw=part('bars').width,barPts=[[-bw,.17,.015],[-.17,.168,.008],[-.1,.14,0],[-.04,.12,-.03],[.04,.12,-.03],[.1,.14,0],[.17,.168,.008],[bw,.17,.015]].map(p=>V3(...p));
+  add(bars,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(barPts),48,.0135,12,false),mBar);
+  for(const s of[-1,1]){const g0=V3(s*(bw-.12),.17,.014),g1=V3(s*bw,.17,.015);const gr=tt(bars,g0.toArray(),g1.toArray(),.0175,.0175,mRub,false);
+    for(let k=1;k<6;k++)add(bars,new THREE.TorusGeometry(.0178,.0022,6,14),mRub,g0.clone().lerp(g1,k/6),[0,Math.PI/2,0]);
+    add(bars,new THREE.CylinderGeometry(.02,.02,.012,14),mAcc,g0.clone().add(V3(-s*.006,0,0)),[0,0,Math.PI/2]);add(bars,new THREE.CylinderGeometry(.019,.019,.008,14),mAcc,g1.clone().add(V3(s*.004,0,0)),[0,0,Math.PI/2])}
   steerG.add(lowersG);
-  for(const s of[-1,1])tube(lowersG,[s*.06,crown.y-.28,crown.z],[s*.06,axleL.y+.04,axleL.z],.026,mAcc);
-  add(lowersG,new THREE.BoxGeometry(.15,.05,.08),mBlack,axleL.clone());
+  for(const s of[-1,1]){tt(lowersG,[s*.062,crown.y-.27,crown.z],[s*.062,axleL.y+.045,axleL.z],.028,.025,mAcc);add(lowersG,new THREE.CylinderGeometry(.03,.03,.014,16),mBlack,V3(s*.062,crown.y-.265,crown.z))}
+  // fork arch between the lowers
+  ct(lowersG,[[-.062,crown.y-.3,crown.z-.02],[-.03,crown.y-.25,crown.z-.04],[.03,crown.y-.25,crown.z-.04],[.062,crown.y-.3,crown.z-.02]],.014,mAcc,16);
+  add(lowersG,rbox(.16,.05,.07,.015),mBlack,axleL.clone());for(const s of[-1,1])bolt(lowersG,axleL.clone().add(V3(s*.082,0,0)),.012);
   const fsBase=new THREE.Group(),frontSki=new THREE.Group();lowersG.add(fsBase);fsBase.add(frontSki);fsBase.position.copy(axleL).add(V3(0,-.11,0));fsBase.quaternion.copy(steerG.quaternion.clone().invert());
-  // skis (forward -z): tip rise, bumper block (SRS mount)
-  const skiGeo=(len,w)=>{const sh=new THREE.Shape(),Ls=len;[[-Ls/2,0],[Ls/2-.16,0],[Ls/2-.04,.05],[Ls/2+.03,.13],[Ls/2,.15],[Ls/2-.1,.06],[Ls/2-.2,.025],[-Ls/2+.12,.025],[-Ls/2+.02,.06],[-Ls/2-.02,.09],[-Ls/2,.1],[-Ls/2+.06,.03],[-Ls/2+.12,0]].forEach((q,i)=>i?sh.lineTo(q[0],q[1]):sh.moveTo(q[0],q[1]));
-    const g=new THREE.ExtrudeGeometry(sh,{depth:w,bevelEnabled:false});g.rotateY(Math.PI/2);g.translate(-w/2,0,0);return g};
-  for(const sk of[frontSki,rearSki]){add(sk,skiGeo(S.skiLen,S.skiW),mSki,V3(0,-.05,0));add(sk,new THREE.BoxGeometry(S.skiW*.4,.006,S.skiLen*.7),mAcc,V3(0,-.02,0));add(sk,new THREE.BoxGeometry(.07,.06,.13),mBlack,V3(0,0,0))}
-  // rider (dynamic limbs)
-  const seg=(m,r)=>{const o=new THREE.Mesh(unitCyl,m);o.castShadow=true;o.userData.r=r;body.add(o);return o};
-  const ball=(m,r)=>{const o=new THREE.Mesh(UNIT_SPH,m);o.scale.setScalar(r);o.castShadow=true;body.add(o);return o};
-  const R={thighL:seg(mPants,.075),thighR:seg(mPants,.075),shinL:seg(mPants,.06),shinR:seg(mPants,.06),kneeL:ball(mPants,.068),kneeR:ball(mPants,.068),
-    bootL:new THREE.Mesh(new THREE.BoxGeometry(.11,.12,.27),mBoot),bootR:new THREE.Mesh(new THREE.BoxGeometry(.11,.12,.27),mBoot),
-    hips:ball(mPants,.15),torso:seg(mJacket,.16),chest:ball(mJacket,.17),neck:seg(mJacket,.06),uaL:seg(mJacket,.055),uaR:seg(mJacket,.055),faL:seg(mJacket,.045),faR:seg(mJacket,.045),
-    elL:ball(mJacket,.05),elR:ball(mJacket,.05),hL:ball(mGlove,.052),hR:ball(mGlove,.052),head:new THREE.Group()};
-  for(const b of[R.bootL,R.bootR]){b.castShadow=true;body.add(b)}
-  R.chest.scale.set(.21,.13,.15);
-  {const h=new THREE.Mesh(UNIT_SPH,mHelmet);h.scale.setScalar(.15);h.castShadow=true;const g=new THREE.Mesh(new THREE.BoxGeometry(.2,.07,.06),mGog);g.position.set(0,-.02,-.13);const c=new THREE.Mesh(new THREE.BoxGeometry(.16,.06,.1),mHelmet);c.position.set(0,-.12,-.1);R.head.add(h,g,c);body.add(R.head)}
-  const Bk={root,tiltG,inner,whipG,frameG,swingG,steerG,lowersG,frontSki,rearSki,body,R,shock,shockBody,SH_A,SH_B_local,PIV,BAR,BB,S,fp,bars,kind:S.kind,
-    restF:S.frontT*.25,restR:S.rearT*.25,pegs:[V3(-.13,.36,.03),V3(.13,.36,.03)],grips:[V3(-(bw-.05),.09,0),V3(bw-.05,.09,0)]};
-  if(S.kind!=='bike')convertVehicle(Bk,{mFrame,mAcc,mBlack,mSki,mBase,mSteel,mRub,add,tube,skiGeo});
+  // ---- skis: smooth upturned tip, small tail kick, steel edges, coloured topsheet with graphics, alloy mount plate ----
+  const skiGeo=(len,w)=>{const sh=new THREE.Shape(),Lh=len/2,t=.024;sh.moveTo(-Lh+.1,0);sh.lineTo(Lh-.22,0);sh.bezierCurveTo(Lh-.08,0,Lh-.02,.05,Lh+.02,.15);sh.quadraticCurveTo(Lh+.03,.175,Lh+.005,.17);
+    sh.bezierCurveTo(Lh-.04,.07,Lh-.12,t,Lh-.24,t);sh.lineTo(-Lh+.12,t);sh.quadraticCurveTo(-Lh+.03,t,-Lh-.015,.07);sh.quadraticCurveTo(-Lh-.02,.085,-Lh-.005,.08);sh.quadraticCurveTo(-Lh+.03,.01,-Lh+.1,0);
+    const g=new THREE.ExtrudeGeometry(sh,{depth:w-.008,bevelEnabled:true,bevelThickness:.004,bevelSize:.003,bevelSegments:2,curveSegments:14});g.rotateY(Math.PI/2);g.translate(-(w-.008)/2,0,0);return g};
+  const dressSki=(sk,len,w,y0,wide)=>{add(sk,skiGeo(len,w),mSki,V3(0,y0,0));add(sk,new THREE.BoxGeometry(w-.004,.004,len-.45),mBase,V3(0,y0-.001,-.03));
+    for(const s of[-1,1])add(sk,new THREE.BoxGeometry(.004,.006,len-.42),mSteel,V3(s*(w/2-.001),y0+.002,-.03));
+    add(sk,new THREE.BoxGeometry(w*.34,.0025,len*.62),mAcc,V3(0,y0+.026,-.04));add(sk,new THREE.BoxGeometry(w*.7,.0025,.05),mAcc,V3(0,y0+.026,-len*.32));
+    if(wide){for(const dz of[-.4,-.33,-.26,.3,.37])add(sk,new THREE.BoxGeometry(w*.9,.0025,.018),mGold,V3(0,y0+.0265,dz*len),[0,.5,0])}
+    if(!wide){add(sk,rbox(w*.82,.016,.2,.006),mAlu,V3(0,y0+.033,0));for(const dx of[-1,1])for(const dz of[-1,1])bolt(sk,V3(dx*w*.3,y0+.043,dz*.07),.005,'y');
+    add(sk,rbox(.075,.055,.12,.015),mBlack,V3(0,y0+.07,0));add(sk,rbox(.06,.03,.05,.012),mRub,V3(0,y0+.05,-.1))}};
+  for(const sk of[frontSki,rearSki])dressSki(sk,S.skiLen,S.skiW,-.05);
+  // ---- rider ----
+  const limb=(m,r,taper=.82)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(taper,1,1,18,1,true),m);o.castShadow=true;o.userData.r=r;o.userData.taper=taper;body.add(o);return o};
+  const ball=(m,r)=>{const o=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),m);o.scale.setScalar(r);o.castShadow=true;body.add(o);return o};
+  const torsoGeo=(()=>{const pts=[[0,-.5],[.78,-.5],[.92,-.42],[.86,-.15],[.9,.12],[1.02,.32],[.95,.45],[.55,.52],[0,.53]].map(p=>new THREE.Vector2(p[0],p[1]));return new THREE.LatheGeometry(pts,22)})();
+  const bootGeo=(()=>{const sh=new THREE.Shape();sh.moveTo(-.14,0);sh.lineTo(.12,0);sh.quadraticCurveTo(.15,0,.15,.03);sh.lineTo(.15,.05);sh.quadraticCurveTo(.12,.08,.06,.09);sh.lineTo(.045,.2);sh.lineTo(-.075,.21);sh.lineTo(-.12,.09);sh.quadraticCurveTo(-.15,.06,-.14,0);
+    const g=new THREE.ExtrudeGeometry(sh,{depth:.085,bevelEnabled:true,bevelThickness:.012,bevelSize:.012,bevelSegments:3,curveSegments:8});g.rotateY(Math.PI/2);g.translate(-.0425,-.09,0);return g})();
+  const mkBoot=()=>{const b=new THREE.Group(),m1=new THREE.Mesh(bootGeo,mBoot);m1.castShadow=true;b.add(m1);const so=new THREE.Mesh(new THREE.BoxGeometry(.115,.022,.3),mRub);so.position.set(0,-.08,-.002);b.add(so);
+    for(const y of[-.03,.02,.07]){const k=new THREE.Mesh(new THREE.BoxGeometry(.118,.012,.02),mAlu);k.position.set(0,y,-.01+y*.4);b.add(k)}body.add(b);return b};
+  const R={thighL:limb(mPants,.078,.8),thighR:limb(mPants,.078,.8),shinL:limb(mPants,.064,.78),shinR:limb(mPants,.064,.78),kneeL:ball(mPants,.064),kneeR:ball(mPants,.064),
+    bootL:mkBoot(),bootR:mkBoot(),
+    hips:ball(mPants,.15),torso:new THREE.Mesh(torsoGeo,mJacket),chest:new THREE.Group(),neck:limb(mBlack,.058,.95),uaL:limb(mJacket,.058,.85),uaR:limb(mJacket,.058,.85),faL:limb(mJacket,.05,.82),faR:limb(mJacket,.05,.82),
+    elL:ball(mJacket,.05),elR:ball(mJacket,.05),hL:ball(mGlove,.055),hR:ball(mGlove,.055),head:new THREE.Group()};
+  R.torso.castShadow=true;body.add(R.torso);R.hips.scale.set(.17,.13,.14);
+  // chest: collar, zip, chest pocket, shoulder seam trim and a small backpack
+  {const c=R.chest;body.add(c);const am=(g,m,p,r)=>{const o=new THREE.Mesh(g,m);o.position.copy(p);if(r)o.rotation.set(...r);o.castShadow=true;c.add(o);return o};
+    am(new THREE.TorusGeometry(.075,.025,8,18),mTrim,V3(0,.1,-.01),[Math.PI/2,0,0]);am(new THREE.BoxGeometry(.012,.3,.008),mBlack,V3(0,-.06,-.165),[.12,0,0]);
+    am(new THREE.BoxGeometry(.07,.05,.01),mTrim,V3(.08,.0,-.16),[.12,0,0]);am(rbox(.26,.3,.1,.04),mPack,V3(0,-.06,.17),[-.08,0,0]);am(new THREE.BoxGeometry(.2,.03,.012),mTrim,V3(0,-.02,.225),[-.08,0,0]);
+    for(const s of[-1,1])am(new THREE.BoxGeometry(.03,.32,.012),mBlack,V3(s*.08,-.02,.115),[-.15,0,0])}
+  // helmet with goggles, strap, vents and a neck gaiter
+  {const H=R.head,am=(g,m,p,r,sc)=>{const o=new THREE.Mesh(g,m);o.position.copy(p);if(r)o.rotation.set(...r);if(sc)o.scale.copy(sc);o.castShadow=true;H.add(o);return o};
+    am(new THREE.SphereGeometry(.152,24,14,0,Math.PI*2,0,Math.PI*.62),mHelmet,V3(0,-.005,0));am(new THREE.SphereGeometry(.128,18,12),mSkin,V3(0,-.035,.004),null,V3(.95,1,.97));
+    for(const x of[-.05,0,.05])am(new THREE.BoxGeometry(.02,.012,.09),mBlack,V3(x,.148,.02),[.1,0,0]);
+    am(new THREE.TorusGeometry(.148,.013,6,28),mAcc,V3(0,-.03,.005),[Math.PI/2-.08,0,0]);
+    am(new THREE.CylinderGeometry(.155,.155,.07,24,1,true,-1.05,2.1),mBlack,V3(0,-.03,.005),[0,Math.PI,0]);
+    am(new THREE.CylinderGeometry(.16,.16,.058,24,1,true,-.95,1.9),mGog,V3(0,-.03,.005),[0,Math.PI,0]);
+    for(const s of[-1,1])am(new THREE.SphereGeometry(.035,10,8),mHelmet,V3(s*.14,-.07,.01),null,V3(.6,1,1));
+    am(new THREE.CylinderGeometry(.085,.075,.08,18),mGaiter,V3(0,-.15,.0))}
+  body.add(R.head);
+  const Bk={spring,mats:{mChrome,mAlu,mRub,mSteel,mBlack,mFrame,mAcc,mSki,mBar,mBlue},root,tiltG,inner,whipG,frameG,swingG,steerG,lowersG,frontSki,rearSki,body,R,shock,shockBody,SH_A,SH_B_local,PIV,BAR,BB,S,fp,bars,kind:S.kind,
+    restF:S.frontT*.25,restR:S.rearT*.25,pegs:[V3(-.13,.36,.03),V3(.13,.36,.03)],grips:[V3(-(bw-.05),.17,.015),V3(bw-.05,.17,.015)]};
+  if(S.kind!=='bike')convertVehicle(Bk,{mFrame,mAcc,mBlack,mSki,mBase,mSteel,mRub,mChrome,mAlu,mBar,mBlue,add,tube,tt,ct,rbox,bolt,skiGeo,dressSki});
   return Bk;
 }
 // snowboard-shaped deck (forward -z), rounded nose and tail
@@ -232,35 +314,43 @@ function convertVehicle(B,m){
   if(B.kind==='scoot'){
     // Eretic-style snowscoot: a stunt scooter on two short skis. Small alloy deck with pins, rigid fork, T-bars.
     hideAll(B.frameG);if(B.shock){B.shock=null}
-    const G=B.frameG,mDeck=new THREE.MeshStandardMaterial({color:B.accent||0x2b2e33,roughness:.4,metalness:.55});
-    // rear ski under the deck
-    const rs=new THREE.Group();rs.position.set(0,.03,.12);G.add(rs);B.rearSki=rs;
-    m.add(rs,m.skiGeo(.82*B.S.skiLen/.8,B.S.skiW),m.mSki,V3(0,-.05,0));m.add(rs,new THREE.BoxGeometry(.06,.006,.55),m.mAcc,V3(0,-.02,0));
-    // risers + deck (58 x 14 cm, pins on top)
-    for(const z of[-.08,.3])m.add(G,new THREE.BoxGeometry(.1,.16,.06),m.mBlack,V3(0,.11,z));
-    m.add(G,new THREE.BoxGeometry(.14,.035,.58),m.mFrame,V3(0,.205,.11));
-    for(let i=0;i<14;i++)m.add(G,new THREE.BoxGeometry(.012,.01,.012),m.mSteel,V3(((i%2)-.5)*.08,.228,-.12+i*.035));
-    m.add(G,new THREE.BoxGeometry(.13,.05,.08),m.mFrame,V3(0,.205,.43)); // tail
-    // neck + 81 degree head tube
-    const HB=V3(0,.31,-.21),HT=V3(0,.48,-.237);
-    m.tube(G,[0,.21,-.15],HB.toArray(),.03,m.mFrame);m.tube(G,HB.toArray(),HT.toArray(),.032,m.mFrame);
+    const G=B.frameG,W=Math.max(.19,B.S.skiW+.04),mDeck=new THREE.MeshStandardMaterial({color:0x17191c,roughness:.45,metalness:.6,envMap:vehEnv(),envMapIntensity:.7});
+    // snowscoot (like an Eretic): a long wide rear ski with the deck bolted right on top of it, a short front ski on a cast fork, tall Y-bars
+    const rs=new THREE.Group();rs.position.set(0,.03,.2);G.add(rs);B.rearSki=rs;m.dressSki(rs,.9*B.S.skiLen/.8,W,-.05,true);
+    const fx=(len)=>{};
+    // deck: machined plate with spike pins, tail strap, sitting low on the ski
+    m.add(G,m.rbox(.15,.022,.58,.01),mDeck,V3(0,.082,.12));
+    for(let r=0;r<12;r++)for(const x of[-.05,0,.05]){if((r+(x?1:0))%2)continue;m.add(G,new THREE.ConeGeometry(.005,.014,6),m.mSteel,V3(x,.099,-.12+r*.044))}
+    for(const s of[-1,1])m.add(G,new THREE.BoxGeometry(.006,.012,.5),m.mAcc,V3(s*.073,.085,.12));
+    m.add(G,new THREE.BoxGeometry(.13,.012,.035),m.mRub,V3(0,.1,.36));for(const s of[-1,1])m.add(G,m.rbox(.02,.035,.04,.006),mDeck,V3(s*.062,.1,.36));
+    // head tube rising steeply from the front of the deck
+    const HB=V3(0,.13,-.2),HT=V3(0,.37,-.262);
+    m.add(G,m.rbox(.12,.05,.12,.02),mDeck,V3(0,.09,-.17));
+    m.tt(G,[0,.09,-.14],HB.toArray(),.034,.03,mDeck);m.tt(G,HB.clone().add(V3(0,-.02,.005)).toArray(),HT.clone().add(V3(0,.02,-.005)).toArray(),.035,.033,mDeck,false);
+    for(const p of[HB.clone().add(V3(0,-.03,.008)),HT.clone().add(V3(0,.03,-.008))])m.add(G,new THREE.CylinderGeometry(.038,.038,.014,20),m.mAcc,p,[.25,0,0]);
     const axis=HT.clone().sub(HB).normalize();B.headAxis=axis;
     const sg=new THREE.Group();sg.position.copy(HB);G.add(sg);B.steerG=sg;
     const inv=new THREE.Quaternion().setFromUnitVectors(UP,axis).invert(),sp=v=>v.clone().sub(HB).applyQuaternion(inv);
-    // rigid fork down to the front ski
-    const ax=sp(V3(0,.11,-.46));const lg=new THREE.Group();sg.add(lg);B.lowersG=lg;
-    for(const s of[-1,1])m.tube(lg,[s*.045,0,0],[s*.045,ax.y+.02,ax.z],.016,m.mSteel);
-    m.add(lg,new THREE.BoxGeometry(.12,.035,.06),m.mBlack,V3(0,.01,0));
-    const fb=new THREE.Group();lg.add(fb);fb.position.copy(ax).add(V3(0,-.06,0));fb.quaternion.copy(inv);
-    const fs=new THREE.Group();fb.add(fs);B.frontSki=fs;m.add(fs,m.skiGeo(.66*B.S.skiLen/.8,B.S.skiW),m.mSki,V3(0,-.03,0));m.add(fs,new THREE.BoxGeometry(.06,.006,.42),m.mAcc,V3(0,0,0));
-    // T-bars: 62 cm wide, top at about 92 cm off the snow, slight backsweep
-    const bars=new THREE.Group();bars.position.copy(sp(HT));sg.add(bars);B.bars=bars;
-    m.tube(bars,[0,0,0],[0,.4,.0],.017,m.mBar||m.mSteel);m.add(bars,new THREE.BoxGeometry(.06,.05,.07),m.mBlack,V3(0,.02,0));
-    const bw=.31,pts=[[-bw,.42,.04],[-.12,.42,0],[0,.41,0],[.12,.42,0],[bw,.42,.04]].map(p=>V3(...p));
-    m.add(bars,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),24,.014,8,false),m.mSteel);
-    for(const s of[-1,1])m.tube(bars,[s*(bw-.1),.42,.03],[s*bw,.42,.04],.018,m.mRub);
-    B.grips=[V3(-(bw-.05),.42,.035),V3(bw-.05,.42,.035)];
-    B.pegs=[V3(-.03,.24,-.02),V3(.04,.24,.3)];B.restR=0;B.restF=0;B.hipH=.9;B.BAR=V3(0,.88,-.24);B.inner.children[0].position.copy(B.BAR);B.frameG.position.copy(B.BAR).negate();
+    // cast triangular fork bracket down to the front ski
+    const ax=sp(V3(0,.075,-.64));const lg=new THREE.Group();sg.add(lg);B.lowersG=lg;
+    {const sh=new THREE.Shape();sh.moveTo(0,0);sh.lineTo(ax.z-.06,ax.y+.02);sh.lineTo(ax.z+.07,ax.y+.02);sh.quadraticCurveTo(.02,ax.y*.4,.03,0);sh.lineTo(0,0);
+      const hole=new THREE.Path();hole.moveTo(ax.z*.45,ax.y*.55);hole.lineTo(ax.z*.62,ax.y*.78);hole.lineTo(ax.z*.3,ax.y*.78);hole.lineTo(ax.z*.45,ax.y*.55);sh.holes.push(hole);
+      for(const s of[-1,1]){const g=new THREE.ExtrudeGeometry(sh,{depth:.014,bevelEnabled:true,bevelThickness:.004,bevelSize:.004,bevelSegments:1});g.rotateY(-Math.PI/2);g.translate(s*.04+.007,0,0);m.add(lg,g,mDeck,V3(0,0,0))}}
+    m.add(lg,m.rbox(.1,.03,.05,.01),mDeck,V3(0,-.005,0));m.add(lg,m.rbox(.1,.04,.12,.012),mDeck,ax.clone().add(V3(0,.01,0)));for(const s of[-1,1])m.bolt(lg,ax.clone().add(V3(s*.052,.01,0)),.009);
+    const fb=new THREE.Group();lg.add(fb);fb.position.copy(ax).add(V3(0,-.045,0));fb.quaternion.copy(inv);
+    const fs=new THREE.Group();fb.add(fs);B.frontSki=fs;m.dressSki(fs,.64*B.S.skiLen/.8,W,-.03,true);
+    // tall Y-bars: one tube up from the clamp, splitting into two swept arms out to the grips
+    const bars=new THREE.Group();bars.position.copy(sp(HT));sg.add(bars);B.bars=bars;const mB=mDeck;
+    m.add(bars,m.rbox(.05,.07,.055,.012),m.mAlu,V3(0,.04,0));for(const y of[.02,.06])for(const s of[-1,1])m.bolt(bars,V3(s*.027,y,.02),.005);
+    m.tt(bars,[0,.07,0],[0,.4,.01],.018,.017,mB,false);
+    const bw=.29,gy=.62;
+    for(const s of[-1,1])m.add(bars,new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(0,.39,.01),V3(s*.04,.47,.015),V3(s*.1,.55,.025),V3(s*.15,gy,.035),V3(s*.18,gy+.005,.04)]),30,.0145,12,false),mB);
+    m.add(bars,new THREE.SphereGeometry(.019,14,10),mB,V3(0,.395,.01));
+    for(const s of[-1,1]){const g0=V3(s*.18,gy+.005,.04),g1=V3(s*bw,gy+.008,.045);m.tt(bars,g0.toArray(),g1.toArray(),.0145,.0145,mB,false);const q0=V3(s*(bw-.115),gy+.008,.044);m.tt(bars,q0.toArray(),g1.toArray(),.019,.019,m.mRub,false);
+      for(let k=1;k<6;k++)m.add(bars,new THREE.TorusGeometry(.0193,.0022,6,14),m.mRub,q0.clone().lerp(g1,k/6),[0,Math.PI/2,0]);
+      m.add(bars,new THREE.CylinderGeometry(.022,.022,.012,14),m.mAcc,q0.clone().add(V3(-s*.006,0,0)),[0,0,Math.PI/2]);m.add(bars,new THREE.CylinderGeometry(.021,.021,.01,14),m.mBlack,g1.clone().add(V3(s*.005,0,0)),[0,0,Math.PI/2])}
+    B.grips=[V3(-(bw-.05),gy+.008,.045),V3(bw-.05,gy+.008,.045)];
+    B.pegs=[V3(-.03,.1,-.02),V3(.04,.1,.3)];B.restR=0;B.restF=0;B.hipH=1.0;B.BAR=V3(0,.8,-.27);B.inner.children[0].position.copy(B.BAR);B.frameG.position.copy(B.BAR).negate();
   }else if(B.kind==='ski'){
     // two skis under your feet, poles in your hands
     hideAll(B.frameG);if(B.shock){B.shock=null}
@@ -293,7 +383,8 @@ function ik(a,b,l1,l2,pole,out){const d=tmpB.copy(b).sub(a),L=Math.min(d.length(
   return out.copy(a).addScaledVector(dir,x).addScaledVector(p,h)}
 const _v=[...Array(20)].map(()=>V3());
 // pose: c = {cf,cr (compression m), pitch, steer, whip, crouch, lean, man, absorb}
-function poseBike(B,c){
+function poseBike(B,c){const r=poseBike0(B,c);finishRider(B);return r}
+function poseBike0(B,c){
   const S=B.S;if(B.kind==='skate'||B.kind==='board')return poseSkate(B,c);if(B.kind==='ski')return poseSki(B,c);
   // frame drops and pitches with suspension; skis stay on the snow
   const sagF=c.cf-B.restF,sagR=c.cr-B.restR;
@@ -307,7 +398,8 @@ function poseBike(B,c){
   const ax=V3(0,1,0);B.steerG.quaternion.setFromUnitVectors(UP,B.headAxis||V3(0,.96-.8,-.38+.45).normalize());B.steerG.rotateOnAxis(ax,c.steer);
   B.lowersG.position.set(0,sagF,0);
   B.swingG.rotation.x=-Math.asin(clamp(sagR/.6,-.9,.9));
-  if(B.shock){const a=B.SH_A,b=_v[0].copy(B.SH_B_local).applyEuler(B.swingG.rotation).add(B.PIV),m=_v[1].copy(a).lerp(b,.45);setSeg(B.shock,a,b,.016);setSeg(B.shockBody,a,m,.028)}
+  if(B.shock){const a=B.SH_A,b=_v[0].copy(B.SH_B_local).applyEuler(B.swingG.rotation).add(B.PIV),m=_v[1].copy(a).lerp(b,.45);setSeg(B.shock,a,b,.011);setSeg(B.shockBody,a,m,.026);
+    if(B.spring){const sa=_v[19].copy(a).lerp(b,.3),l=sa.distanceTo(b);B.spring.position.copy(sa).add(b).multiplyScalar(.5);B.spring.quaternion.setFromUnitVectors(UP,_jv.copy(b).sub(sa).normalize());B.spring.scale.set(1,l/B.spring.userData.L0,1)}}
   B.frontSki.rotation.x=c.skiF||0;B.rearSki.rotation.x=c.skiR||0;
   // rider: feet on pegs, hands on grips (both follow bike incl. whip), hips absorb, torso leans forward
   B.inner.updateMatrixWorld(true);
