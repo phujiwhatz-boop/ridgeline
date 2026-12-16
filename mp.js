@@ -3,7 +3,7 @@
 // Peer-to-peer over WebRTC (PeerJS). The host's browser is the hub: everyone sends their state to the host,
 // the host sends everyone's state back. No game server needed; PeerJS's free broker only introduces the browsers.
 (function(){
-const PFX='ridgeline-skibike-v1-',MP_VER='8.6';
+const PFX='ridgeline-skibike-v1-',MP_VER='8.8';
 const MAXP=8,SEND_HZ=15,INTERP=.12;
 const Q=new URLSearchParams(location.search);
 // for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
@@ -189,6 +189,11 @@ function updRemotes(){const now=performance.now(),rt=now-INTERP*1000;
 
 // ---------- tick ----------
 MP.tick=dt=>{if(!MP.active)return;
+  // stay on the same chair as the friend you hopped on with
+  if(state==='lift'&&MP.rideWith&&curLift){const pl=MP.players[MP.rideWith],s=pl&&pl.st;
+    if(s&&s[12]===2&&s[15]===curLift.id){const r=MP.remotes.get(MP.rideWith),b=r&&r.buf;let ls=s[16];if(b&&b.length>1){const rt=performance.now()-INTERP*1000;for(let i=b.length-1;i>0;i--){if(b[i-1].t<=rt){const A=b[i-1],B=b[i],u=B.t>A.t?clamp((rt-A.t)/(B.t-A.t),0,1):1;ls=lerp(A.s[16],B.s[16],u);break}}}
+      liftS=ls}else MP.rideWith=null}
+  else if(state!=='lift')MP.rideWith=null;
   if(MP.lms&&!MP.lms.out){const left=(MP.lms.at-performance.now())/1000,c=$('mpCount');if(left>0){placeAt(MP.lms.x,MP.lms.z,MP.lms.yaw,0);P.v.set(0,0,0);c.hidden=false;c.textContent=Math.ceil(left)}else if(left>-1){c.hidden=false;c.textContent='GO!';P.dist0=MP.lms.z}else c.hidden=true}
   MP.sendT+=dt;if(MP.sendT>=1/SEND_HZ){MP.sendT=0;const s=myState();
     if(MP.host){if(s){MP.players.host.st=s;MP.players.host.stT=performance.now()}
@@ -207,15 +212,20 @@ MP.drawMini=(x,k,sx,sz,S)=>{if(!MP.active)return;
   for(const id in MP.players){if(id===MP.me)continue;const s=MP.players[id].st;if(!s)continue;const a=((s[0]-FX.x0)/MAPS*2-sx)*k,b=((s[2]-FX.z0)/MAPS*2-sz)*k;
     const ca=clamp(a,8,S-8),cb=clamp(b,8,S-8);x.fillStyle=MP.colorOf(id);x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.arc(ca,cb,7,0,TAU);x.fill();x.stroke();
     x.fillStyle='#fff';x.fillText((MP.players[id].name||'?')[0].toUpperCase(),ca,cb+4.5)}};
-MP.onBoard=L=>{if(!MP.active)return;for(const id in MP.players){if(id===MP.me)continue;const s=MP.players[id].st;if(!s||s[15]!==L.id||s[17]!==(liftRev?1:0))continue;
-    const ls=s[16];if(ls>=0&&ls<45){liftS=ls;seatOff=(s[18]||0)>=0?-.75:.75;toast('Riding up with '+MP.players[id].name);return}}};
+MP.share=true;try{MP.share=localStorage.getItem('rl2-sharelift')!=='off'}catch(e){}
+// hop onto a friend's chair or cabin: anywhere on the way up when sharing is on, otherwise only if they just got on
+MP.onBoard=L=>{if(!MP.active)return;const len=L.surf?L.len:L.cumUp[L.cumUp.length-1];let best=null;
+  for(const id in MP.players){if(id===MP.me)continue;const s=MP.players[id].st;if(!s||s[12]!==2||s[15]!==L.id||s[17]!==(liftRev?1:0))continue;
+    const ls=s[16]+(performance.now()-MP.players[id].stT)/1000*LIFT_SPD[L.type];if(ls<0||ls>len-25||(!MP.share&&ls>45))continue;if(!best||ls<best.ls)best={id,ls,s}}
+  MP.rideWith=null;if(best){MP.rideWith=best.id;liftS=best.ls;seatOff=(best.s[18]||0)>=0?-.8:.8;if(L.surf)seatOff*=1.6;toast((liftS>45?'Hopped on with ':'Riding up with ')+MP.players[best.id].name)}};
 MP.onBuildChanged=()=>{if(!MP.active)return;const b=myBuild();if(MP.host){MP.players.host.build=b;sendAll(lobbyMsg())}else toHost({t:'build',build:b});renderLobby()};
 
 // ---------- lobby UI ----------
 function status(t){$('mpStatus').textContent=t;$('mpStatus').hidden=!t}
 function addChat(from,txt){MP.chat.push({from,txt});if(MP.chat.length>60)MP.chat.shift();const L=$('mpChat');if(!L)return;
   const d=document.createElement('div');if(from){const b=document.createElement('b');b.textContent=from+': ';d.append(b)}else d.className='sys';d.append(document.createTextNode(txt));L.append(d);L.scrollTop=1e9;
-  if(from&&state!=='mp')toast(from+': '+txt)}
+  const F=$('chatFeed');if(F){const e=document.createElement('div');if(from){const b=document.createElement('b');b.textContent=from;b.style.color=MP.colorOf?MP.colorOf(Object.keys(MP.players).find(k=>MP.players[k].name===from)||MP.me):'#fff';e.append(b)}else e.className='sys';
+    e.append(document.createTextNode(txt));F.append(e);while(F.children.length>6)F.firstChild.remove();setTimeout(()=>{e.style.opacity=0},9000);setTimeout(()=>e.remove(),10000)}}
 function renderLobby(){
   const inL=MP.active;$('mpJoin').hidden=inL;$('mpLobby').hidden=!inL;if(!inL)return;
   $('mpCodeBig').textContent=MP.code;
@@ -225,6 +235,9 @@ function renderLobby(){
     const v=document.createElement('span');v.textContent=(p.host?'Host · ':'')+(VEH[p.build&&p.build.vehicle]||'Ski bike');li.append(v);
     if(id!==MP.me&&MP.lobby.started&&p.st){const g=document.createElement('button');g.className='chip';g.textContent='Go to';g.onclick=()=>{const s=p.st;placeAt(s[0]+2,s[2]-3,0,0);state='ride';show(null)};li.append(g)}
     ul.append(li)}
+  // everyone picks what they ride, right from the lobby
+  const vb=$('mpVeh');vb.innerHTML='';for(const v of VEHICLES){const b=document.createElement('button');b.className='chip'+((BUILD.vehicle||'bike')===v.id?' on':'');b.textContent=v.name;b.title=v.desc;
+    b.onclick=()=>{BUILD.vehicle=v.id;saveBuild();if(typeof buildBikes==='function'&&world)buildBikes();MP.onBuildChanged();toast('You\'ll ride: '+v.name);renderLobby()};vb.append(b)}
   const L=MP.lobby,host=MP.host;
   $('mpMode').value=L.mode;$('mpRace').value=L.race;$('mpWx').value=L.weather;$('mpRaceRow').hidden=L.mode!=='race';$('mpStart').textContent=L.started?({race:'Start a new race for everyone',lms:'Start a new endless round',free:'Restart free ride for everyone'}[L.mode]):'Start game';
   for(const id of['mpMode','mpRace','mpWx'])$(id).disabled=!host;
@@ -266,6 +279,12 @@ function init(){
   $('mpBack').onclick=()=>{state='ride';show(null)};
   $('mpClose').onclick=()=>{if(MP.active&&MP.lobby.started&&mode==='fixed'){state='ride';show(null)}else{state='title';show('title')}};
   $('mpCopy').onclick=()=>{const t=MP.code;try{navigator.clipboard.writeText(t);toast('Code copied: '+t)}catch(e){toast('Lobby code: '+t)}};
+  // in-game chat: T to type, Enter to send, Esc to close
+  const say=txt=>{txt=txt.trim().slice(0,140);if(!txt||!MP.active)return;if(MP.host){addChat(myName,txt);sendAll({t:'chat',from:myName,txt})}else toHost({t:'chat',txt})};
+  const gi=$('chatIn');
+  addEventListener('keydown',e=>{if(e.code==='KeyT'&&MP.active&&!gi.hidden===false&&(state==='ride'||state==='lift'||state==='crash'||state==='over')&&document.activeElement!==gi&&!(e.target&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))){e.preventDefault();for(const k in keys)keys[k]=false;gi.hidden=false;gi.value='';gi.focus();if(document.exitPointerLock)document.exitPointerLock()}},true);
+  gi.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){say(gi.value);gi.value='';gi.hidden=true;gi.blur()}else if(e.key==='Escape'){gi.hidden=true;gi.blur()}});
+  gi.addEventListener('keyup',e=>e.stopPropagation());
   const ci=$('mpChatIn');ci.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'&&ci.value.trim()){const txt=ci.value.trim().slice(0,140);ci.value='';
     if(MP.host){addChat(myName,txt);sendAll({t:'chat',from:myName,txt})}else toHost({t:'chat',txt})}});
   addEventListener('beforeunload',()=>{if(MP.active)leave(true)});

@@ -161,6 +161,14 @@ const CHAIR_GEO=(()=>{const P=[],c=C(0x2c3038),s=C(0x3b6fb6);
 function chairGeoW(seats){const P=[],c=C(0x2c3038),s=C(0x3b6fb6),w=seats*.62+.1;
   P.push({g:UNIT_CYL,m:M4(0,-1.1,0,0,0,0,.03,2.2,.03),c},{g:UNIT_BOX,m:M4(0,-2.25,0,0,0,0,w,.08,.55),c:s},{g:UNIT_BOX,m:M4(0,-1.92,.26,-.15,0,0,w,.6,.06),c:s},
     {g:UNIT_BOX,m:M4(0,-2.2,-.05,0,0,0,w+.05,.04,.04),c},{g:UNIT_BOX,m:M4(0,-.02,0,0,0,0,.25,.1,.12),c});return mergeParts(P)}
+// seated passengers for chairlift instances (chair faces -z, seat at y -2.21)
+function riderGeoW(seats,seed){const P=[],w=seats*.62+.1,bb=(a,b,r0,r1,c)=>{const s=segM(a,b,r0,r1);P.push({g:s.g,m:s.m,c})};
+  for(let k=0;k<seats;k++){if(((k*5+seed*3)%7)>3&&k)continue;const x=-w/2+.36+k*.62,[j,p]=SKIER_COLS[(k+seed*2)%SKIER_COLS.length],jc=C(j),pc=C(p);
+    for(const s of[-1,1]){bb([x+s*.1,-2.08,.1],[x+s*.1,-2.1,-.32],.08,.07,pc);bb([x+s*.1,-2.1,-.32],[x+s*.1,-2.62,-.4],.065,.055,pc);
+      P.push({g:skiShape(1.5,.08,.1),m:M4(x+s*.1,-2.72,-.45,-.25,0,0),c:C(0x2a2f3a)});bb([x+s*.2,-1.5,.1],[x+s*.24,-1.95,-.1],.05,.045,jc)}
+    bb([x,-2.05,.12],[x,-1.48,.16],.17,.15,jc);
+    P.push({g:UNIT_SPH,m:M4(x,-1.3,.1,0,0,0,.14),c:COL.helmet},{g:UNIT_BOX,m:M4(x,-1.32,-.02,0,0,0,.18,.06,.05),c:COL.goggle})}
+  return mergeParts(P)}
 const CABIN_GEO=(()=>{const P=[],c=C(0x2c3038),body=C(0xd8392b),win=C(0x9fc4e0);
   P.push({g:UNIT_CYL,m:M4(0,-.9,0,0,0,0,.035,1.8,.035),c},{g:UNIT_BOX,m:M4(0,-2.75,0,0,0,0,1.9,1.9,1.7),c:body},{g:UNIT_BOX,m:M4(0,-2.55,0,0,0,0,1.95,.8,1.5),c:win},
     {g:UNIT_BOX,m:M4(0,-2.55,0,0,0,0,1.5,.8,1.75),c:win},{g:UNIT_BOX,m:M4(0,-1.75,0,0,0,0,1.7,.15,1.5),c},{g:UNIT_BOX,m:M4(0,-.02,0,0,0,0,.3,.12,.14),c});return mergeParts(P)})();

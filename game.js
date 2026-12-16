@@ -122,18 +122,26 @@ function npcGeos(){if(NPC_GEOS)return NPC_GEOS;const L=['ember','glacier','steal
 function makeNPCs(){
   npcs.forEach(n=>scene.remove(n.mesh));npcs=[];if(mode!=='fixed')return;
   const r=rng(42),runs=RUNS.filter(r=>r.kind!=='trail');
-  {const geos=npcGeos(),pick=runs.filter(r=>r.kind!=='powder'||r.diff!=='double');for(let i=0;i<55;i++){const gg=geos[i%geos.length],run=pick[(i*7+3)%pick.length],pa=world.paths[run.id],m=new THREE.Mesh(gg.geo,vcSmooth);m.castShadow=true;scene.add(m);
+  // weight busy runs: greens & blues near the villages get most traffic
+  const wt=r=>({green:4,blue:3,black:2,double:1}[r.diff]||2)*(r.kind==='powder'?.5:1),pool=[];runs.forEach(r=>{for(let k=0;k<Math.round(wt(r)*2);k++)pool.push(r)});
+  {const geos=npcGeos();for(let i=0;i<130;i++){const gg=geos[i%geos.length],run=pool[(i*37+11)%pool.length],pa=world.paths[run.id],m=new THREE.Mesh(gg.geo,vcSmooth);m.castShadow=true;scene.add(m);
     const base={bike:10,ski:9,board:8,scoot:8,skate:6}[gg.kind];npcs.push({mesh:m,pa,s:r()*pa.len*.9,spd:base+r()*5+(run.diff==='black'?3:0),ph:r()*6,amp:Math.min(run.w/2-4,5+r()*8),freq:.04+r()*.03,x:0,z:0,veh:true})}}
-  for(let i=0;i<30;i++){const run=runs[i%runs.length],pa=world.paths[run.id],m=new THREE.Mesh(SKIER_GEOS[i%SKIER_GEOS.length],vcSmooth);m.castShadow=true;scene.add(m);
+  for(let i=0;i<70;i++){const run=pool[(i*53+5)%pool.length],pa=world.paths[run.id],m=new THREE.Mesh(SKIER_GEOS[i%SKIER_GEOS.length],vcSmooth);m.castShadow=true;scene.add(m);
     npcs.push({mesh:m,pa,s:r()*pa.len*.9,spd:7+r()*6+(run.diff==='black'?4:0),ph:r()*6,amp:Math.min(run.w/2-4,6+r()*8),freq:.045+r()*.03,x:0,z:0})}
 }
+let crowd=[];
+function makeCrowd(){crowd.forEach(m=>scene.remove(m));crowd=[];if(mode!=='fixed'||!world.lifts)return;const r=rng(7),geos=npcGeos();
+  for(const L of world.lifts){if(!L.B||L.type==='carpet')continue;const k=L.type==='gondola'||L.type==='chair6'?7:L.surf?3:5;
+    for(let i=0;i<k;i++){const back=13+i*2.2+r()*1.5,side=(i%2?1:-1)*(3+r()*2.5),x=L.B.x-L.dir.x*back+L.perp.x*side,z=L.B.z-L.dir.z*back+L.perp.z*side;
+      const ski=r()<.6,m=new THREE.Mesh(ski?SKIER_GEOS[(i+L.id)%SKIER_GEOS.length]:geos[(i*3+L.id)%geos.length].geo,vcSmooth);m.position.set(x,world.H(x,z),z);m.rotation.y=Math.atan2(L.dir.x,L.dir.z)+Math.PI+(r()-.5)*.8;m.castShadow=true;m.userData.ph=r()*6;scene.add(m);crowd.push(m)}}}
 function updNPCs(dt){
+  for(const m of crowd){const far=Math.abs(m.position.x-P.p.x)>400||Math.abs(m.position.z-P.p.z)>400;m.visible=!far;if(!far)m.rotation.z=Math.sin(time*.7+m.userData.ph)*.04}
   for(const n of npcs){n.s+=n.spd*dt;if(n.s>n.pa.len-6)n.s=4;
     const pa=n.pa,f=n.s/pa.len*pa.n,i=Math.min(pa.n-1,f|0),t=f-i,cx=lerp(pa.xs[i],pa.xs[i+1],t),cz=lerp(pa.zs[i],pa.zs[i+1],t);
     let dx=pa.xs[i+1]-pa.xs[i],dz=pa.zs[i+1]-pa.zs[i];const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
     const ph=n.ph+n.s*n.freq,off=Math.sin(ph)*n.amp,doff=Math.cos(ph)*n.amp*n.freq;
     n.x=cx-dz*off;n.z=cz+dx*off;
-    const far=Math.abs(n.x-P.p.x)>500||Math.abs(n.z-P.p.z)>500;n.mesh.visible=!far;if(far)continue;
+    const ax=Math.abs(n.x-P.p.x),az=Math.abs(n.z-P.p.z),far=ax>500||az>500;n.mesh.visible=!far;if(far)continue;n.mesh.castShadow=ax<160&&az<160;
     const y=world.H(n.x,n.z),yaw=Math.atan2(dx,dz)-Math.atan(doff);
     n.mesh.position.set(n.x,y,n.z);n.mesh.rotation.set(0,yaw+Math.PI,0);n.mesh.rotateZ(Math.cos(ph)*.3);}
 }
@@ -340,7 +348,7 @@ function landTrick(){
   pts*=P.combo;P.score+=pts;if(pts>=10000)challenge('combo');if(P.combo>=4)challenge('combo4');if(P.score>=50000)challenge('score');
   popTrick(name+(P.combo>1?`  ×${P.combo}`:''),`+${pts.toLocaleString()} · ${P.airT.toFixed(1)} s air`);
 }
-function crash(why){
+function crash(why){if(state==='ride'&&window.MUSIC&&MUSIC.chime)MUSIC.chime();
   if(state!=='ride')return;P.crashes=(P.crashes||0)+1;state='crash';P.crashT=0;P.whyCrash=why;thud(16);P.parkSet.clear();P.combo=0;P.man=false;P.carveChain=0;tracks.cut();
   flash(.75);$('crashMsg').textContent=why;$('crashMsg').classList.add('on');
 }
@@ -369,11 +377,11 @@ function rideLift(L){curLift=L;liftRev=!!L._rev;state='lift';liftS=0;seatOff=0;i
 function liftStep(dt){
   const L=curLift,sp=LIFT_SPD[L.type],len=L.surf?L.len:L.cumUp[L.cumUp.length-1];liftS+=dt*sp;
   liftLook+=(((keys.right?1:0)-(keys.left?1:0))*1.4-liftLook)*Math.min(1,dt*3);liftPitch+=(((keys.tuck?1:0)-(keys.brake?1:0))*.6-liftPitch)*Math.min(1,dt*3);
-  if(L.surf){const t=Math.min(1,liftS/L.len),x=L.B.x+(L.T.x-L.B.x)*t,z=L.B.z+(L.T.z-L.B.z)*t;tmp.set(x,world.H(x,z),z);P.yaw=Math.atan2(L.dir.x,L.dir.z)}
-  else if(liftRev){const L2=L.cumDn[L.cumDn.length-1];world.along(L.dn,L.cumDn,Math.max(0,L2-liftS),tmp);if(L.own){L.own.position.copy(tmp);L.own.rotation.y=L.yaw;L.own.visible=camMode!=='fp'}tmp.y-=3.4;P.yaw=L.yaw+Math.PI}
+  if(L.surf){const t=Math.min(1,liftS/L.len),x=L.B.x+(L.T.x-L.B.x)*t+L.perp.x*seatOff,z=L.B.z+(L.T.z-L.B.z)*t+L.perp.z*seatOff;tmp.set(x,world.H(x,z),z);P.yaw=Math.atan2(L.dir.x,L.dir.z)}
+  else if(liftRev){const L2=L.cumDn[L.cumDn.length-1];world.along(L.dn,L.cumDn,Math.max(0,L2-liftS),tmp);if(L.own){L.own.position.copy(tmp);L.own.rotation.y=L.yaw;L.own.visible=camMode!=='fp'}tmp.addScaledVector(L.perp,seatOff);tmp.y-=3.4;P.yaw=L.yaw+Math.PI}
   else if(!liftRev&&seatOff){world.along(L.up,L.cumUp,Math.min(liftS,len),tmp);if(L.own){L.own.position.copy(tmp);L.own.rotation.y=L.yaw+Math.PI;L.own.visible=!(L.type==='gondola'&&camMode==='fp')}tmp.addScaledVector(L.perp,seatOff);tmp.y-=L.type==='gondola'?3.4:2.1}
   else{world.along(L.up,L.cumUp,Math.min(liftS,len),tmp);if(L.own){L.own.position.copy(tmp);L.own.rotation.y=L.yaw+Math.PI;L.own.visible=!(L.type==='gondola'&&camMode==='fp')}tmp.y-=L.type==='gondola'?3.4:2.1}
-  if(liftS>=len){if(L.own)L.own.visible=false;$('prompt').classList.remove('on');const ex=liftRev?L.exitB:L.exit;placeAt(ex.x,ex.z,ex.yaw,2);state='ride';flash(.4);return}
+  if(liftS>=len){if(L.own)L.own.visible=false;$('prompt').classList.remove('on');const ex=liftRev?L.exitB:L.exit,so=seatOff*3;placeAt(ex.x+Math.cos(ex.yaw)*so,ex.z-Math.sin(ex.yaw)*so,ex.yaw,2);state='ride';flash(.4);return}
   if(dt>0)P.v.copy(tmp).sub(P.p).divideScalar(dt);if(P.v.length()>60)P.v.set(0,0,0);P.p.copy(tmp);
 }
 
@@ -623,9 +631,10 @@ $('pCam').onclick=$('optCam').onclick=()=>toggleCam();
 $('pQ').onclick=$('optQ').onclick=()=>toggleQ();
 $('pQuit').onclick=()=>{endRace();toTitle()};
 $('pGarage').onclick=()=>openGarage('pause');$('pSettings').onclick=()=>{state='settings';show('settings');wxUI();syncNavOpts()};$('setBack').onclick=()=>{state='paused';show('pause')};
-function syncNavOpts(){for(const id of['pUnits','optUnits'])$(id).textContent='Units: '+(UNITS.imp?'Imperial':'Metric');$('pMouse').textContent='Mouse look: '+(mouseOn?'On':'Off');$('pMiniRot').textContent='Minimap: '+(miniRot?'Turns with you':'North up')}
+function syncNavOpts(){if(window.MP)$('pShareLift').textContent='Ride lifts with friends: '+(MP.share?'On':'Off');for(const id of['pUnits','optUnits'])$(id).textContent='Units: '+(UNITS.imp?'Imperial':'Metric');$('pMouse').textContent='Mouse look: '+(mouseOn?'On':'Off');$('pMiniRot').textContent='Minimap: '+(miniRot?'Turns with you':'North up')}
 $('pMouse').onclick=()=>{mouseOn=!mouseOn;try{localStorage.setItem('rl2-mouse',mouseOn?'on':'off')}catch(e){}if(!mouseOn&&document.exitPointerLock)document.exitPointerLock();syncNavOpts()};
 $('pUnits').onclick=$('optUnits').onclick=()=>{UNITS.imp=!UNITS.imp;try{localStorage.setItem('rl2-units',UNITS.imp?'imp':'met')}catch(e){}syncNavOpts();renderCh();wxUI()};
+$('pShareLift').onclick=()=>{MP.share=!MP.share;try{localStorage.setItem('rl2-sharelift',MP.share?'on':'off')}catch(e){}syncNavOpts()};
 $('pMiniRot').onclick=()=>{miniRot=!miniRot;try{localStorage.setItem('rl2-minirot',miniRot?'1':'0')}catch(e){}syncNavOpts()};setTimeout(syncNavOpts,0);$('wxChip').onclick=()=>cycleWeather();$('pWx').onclick=()=>cycleWeather();
 $('pNewDay').onclick=()=>{newDay();tracks.clear();pause(false);toast('New day: '+WXK[WX.kind].name+' · '+uDepth(WX.depth)+' off piste')};
 $('pQuitRace').onclick=()=>{endRace();pause(false);toast('Race abandoned')};$('garDone').onclick=()=>closeGarage();
@@ -635,7 +644,7 @@ $('rdRetry').onclick=()=>startRace(RACE.R);$('rdRide').onclick=()=>{endRace();st
 $('mapClose').onclick=()=>toggleMap();
 $('again').onclick=()=>startMode('endless');$('oQuit').onclick=()=>toTitle();
 $('goFixed').onclick=()=>startMode('fixed');$('goEndless').onclick=()=>startMode('endless');
-function toTitle(){endRace();state='title';show('title');if(fixedWorld&&fixedWorld.ready)useWorld(fixedWorld);npcs.forEach(n=>scene.remove(n.mesh));npcs=[]}
+function toTitle(){endRace();state='title';show('title');if(fixedWorld&&fixedWorld.ready)useWorld(fixedWorld);npcs.forEach(n=>scene.remove(n.mesh));npcs=[];crowd.forEach(m=>scene.remove(m));crowd=[]}
 function useWorld(w){if(world&&world!==w)world.group.visible=false;world=w;w.group.visible=true;ranges.visible=true}
 function startMode(m){
   initAudio();if(ac&&ac.state==='suspended')ac.resume();
@@ -643,7 +652,7 @@ function startMode(m){
   mode=m;
   if(m==='fixed'){useWorld(fixedWorld);const s=world.spawn;placeAt(s.x,s.z,s.yaw,3);world.update(P.p.x,P.p.z,80)}
   else{if(endlessWorld)endlessWorld.dispose();endlessWorld=new EndlessWorld();useWorld(endlessWorld);placeAt(world.spawn.x,world.spawn.z,world.spawn.yaw,6);world.prime(P.p.x,P.p.z)}
-  tracks.clear();makeNPCs();
+  tracks.clear();makeNPCs();makeCrowd();
   Object.assign(P,{score:0,combo:0,topSpd:0,bestAir:0,lastAir:0,dist0:P.p.z,carveChain:0});P.parkSet.clear();P.lifts.clear();
   state='ride';show(null);syncOpts();
   $('touch').classList.add('show');zoneShown='';chasePos.copy(P.p).add(V3(0,3,-6));

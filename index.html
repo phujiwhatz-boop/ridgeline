@@ -38,11 +38,14 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #mpTags{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:3}.mptag{position:absolute;left:0;top:0;display:none;padding:3px 9px;border-radius:10px;background:rgba(20,30,45,.72);color:#fff;font:700 14px "Barlow Condensed",sans-serif;white-space:nowrap}
 #mpHud{position:absolute;top:74px;left:16px;padding:5px 12px;border-radius:12px;font-weight:700;font-size:14px}
 #mpCount{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:800 120px "Barlow Condensed",sans-serif;color:#fff;text-shadow:0 6px 30px rgba(0,0,0,.45)}
+#chatFeed{position:absolute;left:16px;bottom:150px;width:min(420px,60vw);display:flex;flex-direction:column;gap:4px;pointer-events:none}#chatFeed div{background:rgba(20,30,45,.62);color:#fff;padding:5px 10px;border-radius:10px;font:600 15px Barlow,sans-serif;width:fit-content;max-width:100%;transition:opacity .8s}#chatFeed div b{margin-right:6px}#chatFeed div.sys{font-style:italic;opacity:.85}
+#chatIn{position:absolute;left:16px;bottom:110px;width:min(420px,60vw);font:600 16px Barlow,sans-serif;padding:9px 12px;border-radius:12px;border:2px solid #ff5a1f;background:rgba(255,255,255,.96);pointer-events:auto}
 #mpBoard{position:absolute;right:16px;top:300px;min-width:210px;padding:10px 14px;border-radius:14px;font-size:15px}#mpBoard h4{margin:0 0 6px;font-size:15px}#mpBoard div{display:flex;justify-content:space-between;gap:14px}
 .mpPanel{width:min(520px,100%)}.mpLbl{display:grid;gap:4px;font-weight:700;margin-bottom:12px}.mpPanel input,.mpPanel select{font:600 16px Barlow,sans-serif;padding:9px 12px;border-radius:12px;border:1.5px solid #c9d1dc;background:#fff}
 .mpRow{display:flex;gap:8px}.mpRow input{flex:1;min-width:0}.mpOr{text-align:center;margin:14px 0 8px;color:#6b7686;font-weight:700}.mpStatus{background:#fff4e0;color:#8a5200;padding:8px 12px;border-radius:10px;font-weight:600}
 .mpCodeRow{display:flex;align-items:center;gap:12px;margin-bottom:10px}.mpCodeRow b{font-size:34px;letter-spacing:.18em}
 #mpPlayers{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px}#mpPlayers li{display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:12px;background:#eef3f8}#mpPlayers li span{color:#5a6472;font-size:14px;flex:1}
+.mpRide{display:flex;align-items:center;gap:10px;margin:0 0 12px;flex-wrap:wrap}.mpRide>span{font-weight:700;font-size:13px}#mpVeh{display:flex;gap:6px;flex-wrap:wrap}#mpVeh button.on{background:#ff5a1f;color:#fff}
 .mpSet{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}.mpSet label{display:grid;gap:3px;font-weight:700;font-size:13px}
 #mpChat{height:110px;overflow:auto;background:#f4f7fa;border-radius:12px;padding:8px 10px;font-size:14px;margin:10px 0 6px}#mpChat .sys{color:#6b7686;font-style:italic}#mpChatIn{width:100%;box-sizing:border-box}
 #rewindFx{position:fixed;inset:0;pointer-events:none;z-index:4;display:flex;align-items:flex-start;justify-content:center;padding-top:90px;font:800 26px "Barlow Condensed",sans-serif;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.5);background:radial-gradient(ellipse at center,rgba(60,120,255,0) 55%,rgba(40,90,220,.35) 100%)}#rewindFx[hidden]{display:none}
@@ -84,6 +87,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
   <div id="rewindFx" hidden>⏪ Rewind</div>
   <div id="mpHud" class="glass" hidden><span id="mpHudTxt"></span></div>
   <div id="mpBoard" class="glass" hidden></div>
+  <div id="chatFeed"></div><input id="chatIn" maxlength="140" placeholder="Say something · Enter to send · Esc to close" autocomplete="off" hidden>
   <div id="mpCount" hidden></div>
   <div id="spdBox" class="glass"><span id="modeTag"></span><b id="kmh">0</b><span class="u" id="spdU">km/h</span><div id="gauge"><i></i></div></div>
   <div id="trickWrap"><div id="trick"></div><div id="combo"><i></i></div></div>
@@ -159,7 +163,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
     <h1>Ridge<i>line</i></h1>
     <p class="lede">A ski bike game. Carve, drift, manual and flip your way down five peaks, then ride the lifts back up.</p>
     <p id="forecast"></p>
-    <p id="ver" style="position:absolute;right:18px;bottom:12px;margin:0;font-size:12px;color:#8a94a2;font-weight:700">v8.6</p>
+    <p id="ver" style="position:absolute;right:18px;bottom:12px;margin:0;font-size:12px;color:#8a94a2;font-weight:700">v8.8</p>
     <div id="loading"><div id="loadBar"></div></div>
     <div class="modes">
       <button class="mode" id="goFixed" disabled><span class="ic" style="background:#2d6fd6">▲</span><span><b>Ridgeline Resort</b><small>Five peaks, a backside basin and three villages: 53 runs with powder bowls, four parks, tree trails, 23 lifts and eight races.</small></span></button>
@@ -188,6 +192,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
     <div id="mpLobby" hidden>
       <div class="mpCodeRow"><span>Lobby code</span><b id="mpCodeBig"></b><button class="chip" id="mpCopy">Copy</button></div>
       <ul id="mpPlayers"></ul>
+      <div class="mpRide"><span>Your ride</span><div id="mpVeh"></div></div>
       <div class="mpSet"><label>Mode<select id="mpMode"><option value="free">Free ride</option><option value="race">Race</option><option value="lms">Endless: last rider standing</option></select></label>
         <label id="mpRaceRow">Race<select id="mpRace"></select></label>
         <label>Weather<select id="mpWx"></select></label></div>
@@ -213,6 +218,8 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
     <div class="opts"><button class="chip" id="pCam">Camera: <em>First person</em></button><button class="chip" id="pQ">Graphics: <em>High</em></button><button class="chip" id="pMouse">Mouse look: On</button><button class="chip" id="pMiniRot">Minimap: North up</button><button class="chip" id="pUnits">Units: Metric</button></div>
     <h4>Navigation</h4>
     <div class="opts"><button class="chip" id="pBeacons">Friend beacons: On</button><button class="chip" id="pLiftTags">Lift labels: On</button><button class="chip" id="pWpOn">Waypoints: On</button></div>
+    <h4>Multiplayer</h4>
+    <div class="opts"><button class="chip" id="pShareLift">Ride lifts with friends: On</button></div>
     <h4>Weather</h4>
     <div class="opts"><button class="chip" id="pWx">Weather</button></div>
     <h4>Music</h4>
@@ -240,7 +247,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
       <div><span><kbd>Enter</kbd></span><span>Ride a lift (at the bottom station) or open the garage at the village's Yelo Shak Tuning</span></div>
       <div><span><kbd>M</kbd></span><span>Trail map, teleports and challenges</span></div>
       <div><span><kbd>C</kbd></span><span>First person or chase camera</span></div>
-      <div><span><kbd>R</kbd></span><span>Back up to a safe spot, or restart a race</span></div><div><span><kbd>Z</kbd></span><span>Hold to rewind (up to 20 seconds, not in races)</span></div><div><span><kbd>N</kbd></span><span>Next song</span></div><div><span><kbd>Backspace</kbd></span><span>Quit the race you are in (or use the pause menu)</span></div>
+      <div><span><kbd>R</kbd></span><span>Back up to a safe spot, or restart a race</span></div><div><span><kbd>T</kbd></span><span>Chat with friends in multiplayer</span></div><div><span><kbd>Z</kbd></span><span>Hold to rewind (up to 20 seconds, not in races)</span></div><div><span><kbd>N</kbd></span><span>Next song</span></div><div><span><kbd>Backspace</kbd></span><span>Quit the race you are in (or use the pause menu)</span></div>
     </div>
     <div style="margin-top:16px"><button class="btn" id="helpClose">Got it</button></div>
   </div>
@@ -297,21 +304,21 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
 </style>
 <div id="touch"><div><button data-k="left">◀</button><button data-k="right">▶</button></div><div><button data-k="drift">Drift</button><button data-k="manual">Manual</button><button data-k="brake">Stop</button><button data-k="tuck">Push</button><button data-k="jump">Jump</button></div></div>
 
-<script src="lib/three.min.js?v=8.6"></script>
-<script src="core.js?v=8.6"></script>
-<script src="weather.js?v=8.6"></script>
-<script src="models.js?v=8.6"></script>
-<script src="bike.js?v=8.6"></script>
-<script src="world_fixed.js?v=8.6"></script>
-<script src="world.js?v=8.6"></script>
-<script src="map3d.js?v=8.6"></script>
-<script src="garage.js?v=8.6"></script>
-<script src="races.js?v=8.6"></script>
-<script src="game.js?v=8.6"></script>
-<script src="lib/peerjs.min.js?v=8.6"></script>
-<script src="animals.js?v=8.6"></script>
-<script src="nav.js?v=8.6"></script>
-<script src="mp.js?v=8.6"></script>
-<script src="music.js?v=8.6"></script>
+<script src="lib/three.min.js?v=8.8"></script>
+<script src="core.js?v=8.8"></script>
+<script src="weather.js?v=8.8"></script>
+<script src="models.js?v=8.8"></script>
+<script src="bike.js?v=8.8"></script>
+<script src="world_fixed.js?v=8.8"></script>
+<script src="world.js?v=8.8"></script>
+<script src="map3d.js?v=8.8"></script>
+<script src="garage.js?v=8.8"></script>
+<script src="races.js?v=8.8"></script>
+<script src="game.js?v=8.8"></script>
+<script src="lib/peerjs.min.js?v=8.8"></script>
+<script src="animals.js?v=8.8"></script>
+<script src="nav.js?v=8.8"></script>
+<script src="mp.js?v=8.8"></script>
+<script src="music.js?v=8.8"></script>
 </body>
 </html>

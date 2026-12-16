@@ -301,12 +301,13 @@ class FixedWorld{
     for(const c of[up,dn])G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(c),c.length,.045,5,false),cm));
     const geo=type==='gondola'?CABIN_GEO:surf?TBAR_GEO:chairGeoW(type==='chair6'?6:type==='chair4'?4:2);
     const n=Math.max(8,Math.round(len/(type==='gondola'?70:surf?22:38))),chairs=new THREE.InstancedMesh(geo,vcSmooth,n);chairs.frustumCulled=false;chairs.castShadow=true;G.add(chairs);
+    let riders=null;if(!surf&&type!=='gondola'){const st=type==='chair6'?6:type==='chair4'?4:2;riders=[0,1,2].map(sd=>{const im=new THREE.InstancedMesh(riderGeoW(st,sd+L.id),vcSmooth,n);im.frustumCulled=false;im.castShadow=true;G.add(im);return im})}
     let own=null;if(!surf){own=new THREE.Mesh(geo,vcSmooth);own.visible=false;own.castShadow=true;G.add(own)}
     for(const top of[false,true]){const p=top?T:B,m=new THREE.Mesh(stationGeo(top),vcSmooth);m.position.set(p.x,this.Hbase(p.x,p.z),p.z);m.rotation.y=yaw;const sc=surf?.45:type==='gondola'?1.3:type==='chair2'?.8:1;m.scale.set(sc,sc,sc);m.castShadow=true;m.receiveShadow=true;G.add(m)}
     const label={gondola:'Gondola',chair6:'Six-seat chairlift',chair4:'Quad chairlift',chair2:'Double chairlift',tbar:'T-bar'}[type];
     const s=makeSign(L.name,'none',(L.both?'Gondola to '+L.link:label)+' · press Enter');const sx=B.x+perp.x*9+dir.x*12,sz=B.z+perp.z*9+dir.z*12;s.position.set(sx,this.Hbase(sx,sz),sz);s.rotation.y=yaw+Math.PI+.4;G.add(s);
     if(L.both){const s2=makeSign(L.name,'none','Gondola to Ridgeline Village · press Enter');const tx=T.x+perp.x*9-dir.x*12,tz=T.z+perp.z*9-dir.z*12;s2.position.set(tx,this.Hbase(tx,tz),tz);s2.rotation.y=yaw+.4;G.add(s2)}
-    return{...L,own,dir,perp,len,up,dn,cumUp:this.cum(up),cumDn:this.cum(dn),chairs,n,yaw,ter,NS,surf};
+    return{...L,own,dir,perp,len,up,dn,cumUp:this.cum(up),cumDn:this.cum(dn),chairs,riders,n,yaw,ter,NS,surf};
   }
   cum(pts){const c=[0];for(let i=1;i<pts.length;i++)c.push(c[i-1]+pts[i].distanceTo(pts[i-1]));return c}
   along(pts,cum,s,out){s=clamp(s,0,cum[cum.length-1]);let i=1;while(i<cum.length-1&&cum[i]<s)i++;const t=(s-cum[i-1])/(cum[i]-cum[i-1]||1);return out.copy(pts[i-1]).lerp(pts[i],t)}
@@ -314,8 +315,9 @@ class FixedWorld{
     const m=new THREE.Matrix4(),p=V3(),q=new THREE.Quaternion(),e=new THREE.Euler(),one=V3(1,1,1);
     for(const L of this.lifts){if(!L.chairs)continue;const L1=L.cumUp[L.cumUp.length-1],L2=L.cumDn[L.cumDn.length-1],tot=L1+L2;
       const sp=LIFT_SPD[L.type]||5;for(let i=0;i<L.n;i++){const s=(time*sp+i*tot/L.n)%tot,up=s<L1;if(up)this.along(L.up,L.cumUp,s,p);else this.along(L.dn,L.cumDn,L2-(s-L1),p);
-        e.set(0,up?L.yaw+Math.PI:L.yaw,0);q.setFromEuler(e);m.compose(p,q,hp&&Math.hypot(p.x-hp.x,p.z-hp.z)<7&&Math.abs(p.y-hp.y)<9?ZS:one);L.chairs.setMatrixAt(i,m)}
-      L.chairs.instanceMatrix.needsUpdate=true}
+        e.set(0,up?L.yaw+Math.PI:L.yaw,0);q.setFromEuler(e);const near=hp&&Math.hypot(p.x-hp.x,p.z-hp.z)<7&&Math.abs(p.y-hp.y)<9;m.compose(p,q,near?ZS:one);L.chairs.setMatrixAt(i,m)
+        if(L.riders){const v=(i*7+L.id)%10,full=up&&!near&&v<7;for(let k=0;k<3;k++){m.compose(p,q,full&&v%3===k?one:ZS);L.riders[k].setMatrixAt(i,m)}}}
+      L.chairs.instanceMatrix.needsUpdate=true;if(L.riders)for(const r of L.riders)r.instanceMatrix.needsUpdate=true}
   }
   tileLOD(d){return d<230?3:d<520?6:d<1000?12:24}
   update(px,pz,budget=2){

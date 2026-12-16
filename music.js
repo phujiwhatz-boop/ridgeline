@@ -39,4 +39,12 @@ function init(){
   const v=document.getElementById('pVol');if(v)v.oninput=e=>M.setVol(+e.target.value/100);
   ui()}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+
+// soft piano chime on a crash: a ~1 s rolled Fmaj9, music ducks underneath
+M.chime=()=>{try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const c=M.ctx||(M.ctx=new AC());if(c.state==='suspended')c.resume();
+  const t0=c.currentTime+.02,out=c.createGain();out.gain.value=Math.max(.15,M.vol)*.5;
+  const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;out.connect(lp);lp.connect(c.destination);
+  [174.61,261.63,329.63,392.0,523.25].forEach((f,i)=>{const t=t0+i*.075,g=c.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.32-i*.03,t+.012);g.gain.exponentialRampToValueAtTime(.0008,t+1.25);g.connect(out);
+    [[1,1],[2,.35],[3,.12],[4,.06]].forEach(([h,a])=>{const o=c.createOscillator(),og=c.createGain();o.type='sine';o.frequency.value=f*h*(h>1?1.0015:1);og.gain.value=a;o.connect(og);og.connect(g);o.start(t);o.stop(t+1.3)})});
+  if(M.a&&M.on){const a=M.a;clearInterval(a._f);a.volume=M.vol*.35;setTimeout(()=>fadeTo(a,M.vol,1500),1100)}}catch(e){}};
 })();
