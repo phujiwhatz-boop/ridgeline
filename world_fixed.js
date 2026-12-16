@@ -224,10 +224,36 @@ class FixedWorld{
     spots.forEach(([x,z,w,d,h],i)=>{const m=new THREE.Mesh(chaletGeo(w,d,h,walls[i%4]),vcSmooth),y0=this.Hbase(x,z)-.2;m.position.set(x,y0,z);m.rotation.y=(r()-.5)*.5+(i%2?Math.PI/2:0);m.castShadow=true;m.receiveShadow=true;G.add(m);
       const rf=this.addRoof({x,z,ry:m.rotation.y,w,d,h,y0,ov:.6,ovz:.6});this.buildings.push({x,z,r:Math.max(w,d)*.6,roof:rf})});
     this.buildRampHuts(G,walls);
+    this.buildExtras(G);
     {const m=new THREE.Mesh(chaletGeo(13,10,6,C(0xffd400)),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6,emissive:0x5a4200}));const y0=this.Hbase(SHOP.x,SHOP.z+12)-.2;m.position.set(SHOP.x,y0,SHOP.z+12);m.castShadow=true;m.receiveShadow=true;G.add(m);this.buildings.push({x:SHOP.x,z:SHOP.z+12,r:7.8,roof:this.addRoof({x:SHOP.x,z:SHOP.z+12,ry:0,w:13,d:10,h:6,y0,ov:.6,ovz:.6})});
       const s=makeSign('Yelo Shak Tuning','none','Garage · press Enter');s.position.set(SHOP.x+9,this.Hbase(SHOP.x+9,SHOP.z+3),SHOP.z+3);s.rotation.y=Math.PI*1.1;s.scale.setScalar(1.5);G.add(s)}
     for(const[t,sub,x,z,sc]of RES.signs||[]){const s=makeSign(t,'none',sub);s.position.set(x,this.Hbase(x,z),z);s.rotation.y=Math.PI*.9;s.scale.setScalar(sc||1.5);G.add(s)}
   }
+  // more buildings, different kinds: a base lodge, condos, A-frames, a kiosk and a shed around each village; a patrol hut and a tower at the top; restaurants up the mountain
+  buildExtras(G){if(RES.noExtras)return;const r=rng(4242+(RES.id||'').length*31),parts=[],me=this;
+    const segs=LIFTS.map(L=>[L.B.x,L.B.z,L.T.x,L.T.z]);
+    const liftD=(x,z)=>{let m=1e9;for(const[ax,az,bx,bz]of segs){const dx=bx-ax,dz=bz-az,L2=dx*dx+dz*dz||1;let t=((x-ax)*dx+(z-az)*dz)/L2;t=t<0?0:t>1?1:t;m=Math.min(m,Math.hypot(x-ax-dx*t,z-az-dz*t))}return m};
+    const inFX=(x,z)=>x>FX.x0+30&&x<FX_X1-30&&z>FX.z0+30&&z<FX_Z1-30;
+    function spot(cx,cz,r0,r1,B,tries=90){const R=Math.max(B.w,B.d)/2;
+      for(let t=0;t<tries;t++){const a=r()*6.283,d=r0+(r1-r0)*Math.sqrt(r()),x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;if(!inFX(x,z))continue;
+        if(!inPoly(x,z,BOUNDARY))continue;
+        const k=me.cell(x,z);if(me.pd[k]<R+10)continue;if(liftD(x,z)<R+16)continue;if(Math.hypot(x-SHOP.x,z-SHOP.z)<R+20)continue;
+        if(me.buildings.some(b=>Math.hypot(b.x-x,b.z-z)<b.r+R+5))continue;
+        let lo=1e9,hi=-1e9;for(const[u,v]of[[0,0],[1,1],[1,-1],[-1,1],[-1,-1]]){const h=me.Hbase(x+u*B.w/2,z+v*B.d/2);lo=Math.min(lo,h);hi=Math.max(hi,h)}
+        if(hi-lo>1.6+R*.12)continue;return{x,z,y0:lo-.15,ry:Math.atan2(cx-x,cz-z)+(r()<.5?0:Math.PI/2)*0}}return null}
+    function place(B,at){if(!at)return false;const m=M4(at.x,at.y0,at.z,0,at.ry,0);parts.push({g:B.g,m});
+      if(B.flat){const rf=me.addRoof({x:at.x,z:at.z,ry:at.ry,w:B.w,d:B.d,h:B.h,y0:at.y0,flat:true});me.buildings.push({x:at.x,z:at.z,r:B.r,roof:rf})}
+      else{me.buildings.push({x:at.x,z:at.z,r:B.r});const ca=Math.cos(at.ry),sa=Math.sin(at.ry);for(let u=-B.w/2;u<=B.w/2;u+=3)for(let v=-B.d/2;v<=B.d/2;v+=3)me.free[me.cell(at.x+u*ca+v*sa,at.z-u*sa+v*ca)]=1}return true}
+    VILLAGES.forEach((v,vi)=>{const big=vi===0,R0=Math.max(v.hw,v.hd);
+      place(BLD.lodge(big?32:24,big?18:15),spot(v.x,v.z,R0*.6,R0+120,{w:34,d:24}));
+      for(let i=0;i<(big?4:2);i++){const fl=3+((r()*3)|0);place(BLD.condo(22+r()*8,12,fl),spot(v.x,v.z,R0+20,R0+230,{w:30,d:16}))}
+      for(let i=0;i<(big?4:2);i++)place(BLD.aframe(8+r()*3,9+r()*3),spot(v.x,v.z,R0+40,R0+320,{w:12,d:13}));
+      place(BLD.kiosk(),spot(v.x,v.z,20,R0+40,{w:4,d:4}));if(big)place(BLD.shed(),spot(v.x,v.z,R0+60,R0+260,{w:18,d:13}))});
+    const tops=LIFTS.filter(L=>L.type!=='carpet').map(L=>({x:L.T.x,z:L.T.z,h:this.Hbase(L.T.x,L.T.z)})).sort((a,b)=>b.h-a.h);
+    if(tops.length){const t=tops[0];place(BLD.patrol(),spot(t.x,t.z,25,90,{w:9,d:7}));place(BLD.tower(),spot(t.x,t.z,35,140,{w:3,d:3}))}
+    const mids=tops.slice(1).filter((t,i)=>i%2===0).slice(0,3);for(const t of mids)place(BLD.restaurant(),spot(t.x,t.z,35,140,{w:22,d:24}));
+    if(tops.length>4)place(BLD.patrol(),spot(tops[1].x,tops[1].z,25,90,{w:9,d:7}));
+    if(!parts.length)return;const g=mergeParts(parts),m=new THREE.Mesh(g,vcSmooth);m.castShadow=true;m.receiveShadow=true;G.add(m);this.extraBuildings=parts.length}
   buildRampHuts(G,walls){const r=rng(314),cands=[];
     for(const run of RUNS){if(run.kind==='trail'||run.kind==='powder'||!(run.diff==='green'||run.diff==='blue'||run.diff==='park'))continue;const pa=this.paths[run.id],e=[pa.xs[pa.n],pa.zs[pa.n]];
       if(!VILLAGES.some(v=>Math.hypot(e[0]-v.x,e[1]-v.z)<v.hw+260))continue;

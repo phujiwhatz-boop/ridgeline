@@ -298,3 +298,30 @@ function makeMogulMesh(f,w){
   g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setAttribute('aG',new THREE.BufferAttribute(ag,3));g.setIndex(n>65535?new THREE.Uint32BufferAttribute(idx,1):new THREE.Uint16BufferAttribute(idx,1));g.computeBoundingSphere();
   const mesh=new THREE.Mesh(g,mogMat);mesh.receiveShadow=true;mesh.castShadow=true;return mesh;
 }
+// ---------- more kinds of buildings: base lodges, condos, A-frames, patrol huts, mountain restaurants, sheds, kiosks, towers ----------
+// each returns {g, w, d, h, flat, r}: geometry with its origin at ground level in the middle; flat roofs can be ridden on
+const BLD=(()=>{const wood=C(0x7a4b30),wood2=C(0x9c6b45),dark=C(0x3b2a20),stone=C(0x8d8d88),glass=C(0x9cc4dc),snow=COL.snow,cream=C(0xe9e0cf),red=C(0xc0392b),metal=C(0x8f969e),white=C(0xf4f4f2);
+  const B=(P,x,y,z,sx,sy,sz,c,ry=0)=>P.push({g:UNIT_BOX,m:M4(x,y,z,0,ry,0,sx,sy,sz),c});
+  function lodge(w=30,d=18){const P=[];B(P,0,-1,0,w+.6,3.2,d+.6,stone);B(P,0,2.75,0,w,4.5,d,wood);B(P,0,2.9,d/2+.03,w*.86,2.6,.08,glass);B(P,0,2.9,-d/2-.03,w*.86,2.6,.08,glass);
+    B(P,-w*.08,7.1,-d*.06,w*.8,4.2,d*.82,wood2);B(P,-w*.08,7.2,d*.35+.03,w*.7,2.4,.08,glass);B(P,0,9.45,0,w+1.6,.5,d+1.6,dark);B(P,0,9.85,0,w+1.5,.35,d+1.5,snow);
+    B(P,0,1,d/2+2.6,w*.9,.35,5,wood2);for(let i=-3;i<=3;i++)B(P,i*w*.14,2.6,d/2+4.8,.4,3.6,.4,dark);B(P,0,4.3,d/2+2.6,w*.92,.3,5.6,dark);B(P,0,4.6,d/2+2.6,w*.9,.25,5.4,snow);
+    B(P,w*.32,11,-d*.2,1.4,3,1.4,stone);return{g:mergeParts(P),w:w+1.6,d:d+1.6,h:10,flat:true,r:Math.max(w,d)*.55}}
+  function condo(w=26,d=12,fl=4){const P=[],fh=3.1,H=fl*fh;B(P,0,-1,0,w+.4,2.4,d+.4,stone);B(P,0,H/2,0,w,H,d,cream);
+    for(let f=0;f<fl;f++){const y=f*fh+1.7;for(let i=0;i<6;i++){const x=(i-2.5)*w/6;B(P,x,y,d/2+.03,w/8,1.4,.08,glass);B(P,x,y,-d/2-.03,w/8,1.4,.08,glass);if(f>0){B(P,x,y-1.05,d/2+.8,w/6.6,.2,1.6,wood);B(P,x,y-.55,d/2+1.55,w/6.6,.8,.08,dark)}}}
+    B(P,w/2+1.6,H/2+1,0,3.2,H+2,4,wood2);B(P,0,H+.25,0,w+.8,.5,d+.8,dark);B(P,0,H+.6,0,w+.7,.3,d+.7,snow);return{g:mergeParts(P),w:w+.8,d:d+.8,h:H+.45,flat:true,r:Math.max(w,d)*.55}}
+  function aframe(w=9,d=10){const P=[],h=w*1.05,a=Math.atan2(h,w/2),L=Math.hypot(h,w/2);B(P,0,.2,0,w,1,d,stone);
+    for(const s of[-1,1]){P.push({g:UNIT_BOX,m:M4(s*w/4,h/2,0,0,0,-s*(Math.PI/2-a),.3,L+.6,d+1),c:dark});P.push({g:UNIT_BOX,m:M4(s*(w/4+.18),h/2+.1,0,0,0,-s*(Math.PI/2-a),.12,L+.5,d+1.05),c:snow})}
+    const tri=new THREE.Shape();tri.moveTo(-w/2+.4,0);tri.lineTo(w/2-.4,0);tri.lineTo(0,h-.6);tri.lineTo(-w/2+.4,0);for(const z of[d/2-.05,-d/2-.05]){const g=new THREE.ExtrudeGeometry(tri,{depth:.1,bevelEnabled:false});g.translate(0,.6,z);P.push({g,c:z>0?glass:wood2})}
+    B(P,0,1.8,d/2+1.4,w*.8,.25,2.6,wood2);return{g:mergeParts(P),w,d,h,flat:false,r:Math.max(w,d)*.55}}
+  function patrol(){const P=[],w=8,d=6,h=3.8;B(P,0,-.8,0,w+.3,1.6,d+.3,stone);B(P,0,h/2,0,w,h,d,red);for(const z of[d/2+.04,-d/2-.04]){B(P,0,h*.55,z,2.2,.55,.06,white);B(P,0,h*.55,z,.55,2.2,.06,white)}
+    B(P,w*.3,h*.5,d/2+.04,1.1,1.2,.06,glass);B(P,0,h+.2,0,w+.8,.4,d+.8,dark);B(P,0,h+.5,0,w+.7,.3,d+.7,snow);P.push({g:UNIT_CYL,m:M4(-w*.35,h+2.6,-d*.3,0,0,0,.06,4.8,.06),c:metal});
+    return{g:mergeParts(P),w:w+.8,d:d+.8,h:h+.35,flat:true,r:5}}
+  function restaurant(){const P=[],R=9,h=5;P.push({g:new THREE.CylinderGeometry(R+.6,R+.6,2,8),m:M4(0,-.4,0,0,Math.PI/8),c:stone},{g:new THREE.CylinderGeometry(R,R,h,8),m:M4(0,h/2,0,0,Math.PI/8),c:wood},{g:new THREE.CylinderGeometry(R+.05,R+.05,2.2,8,1,true),m:M4(0,h*.55,0,0,Math.PI/8),c:glass},
+    {g:new THREE.ConeGeometry(R+1.8,4.2,8),m:M4(0,h+2.1,0,0,Math.PI/8),c:dark},{g:new THREE.ConeGeometry(R+1.6,3.8,8),m:M4(0,h+2.4,0,0,Math.PI/8),c:snow},{g:UNIT_CYL,m:M4(0,h+4.6,0,0,0,0,.6,2,.6),c:stone});
+    B(P,0,.5,R+3,R*1.6,.35,6,wood2);for(let i=-2;i<=2;i++)B(P,i*R*.36,1.1,R+5.9,.15,1,.15,dark);B(P,0,1.6,R+5.9,R*1.6,.12,.12,dark);return{g:mergeParts(P),w:2*R,d:2*R,h:h,flat:false,r:R+1}}
+  function shed(w=16,d=11){const P=[],h=5.2;B(P,0,-.8,0,w+.3,1.6,d+.3,stone);B(P,0,h/2,0,w,h,d,metal);for(let i=-1;i<=1;i+=2)B(P,i*w/4,2,d/2+.04,w/3.2,4,.08,C(0x5d646c));B(P,0,h+.2,0,w+.8,.4,d+.8,C(0x6c737c));B(P,0,h+.5,0,w+.7,.3,d+.7,snow);
+    return{g:mergeParts(P),w:w+.8,d:d+.8,h:h+.35,flat:true,r:Math.max(w,d)*.55}}
+  function kiosk(){const P=[];B(P,0,1.4,0,3,2.8,3,red);B(P,0,1.6,1.53,2.2,1,.06,glass);B(P,0,3,0,3.8,.25,3.8,dark);B(P,0,3.2,0,3.7,.2,3.7,snow);B(P,0,2.5,2.1,3.2,.12,1.3,C(0xf2c230),0);return{g:mergeParts(P),w:3,d:3,h:3,flat:false,r:2}}
+  function tower(){const P=[],h=16;for(const[x,z]of[[-1.2,-1.2],[1.2,-1.2],[-1.2,1.2],[1.2,1.2]])P.push({g:UNIT_CYL,m:M4(x*.6,h/2,z*.6,z*.04,0,-x*.04,.09,h,.09),c:metal});for(let y=3;y<h;y+=3)B(P,0,y,0,1.8-y*.05,.08,1.8-y*.05,metal);
+    B(P,0,h+.6,0,1.4,1.2,1.4,white);P.push({g:UNIT_CYL,m:M4(0,h+3.2,0,0,0,0,.05,4,.05),c:metal});return{g:mergeParts(P),w:2,d:2,h,flat:false,r:1.4}}
+  return{lodge,condo,aframe,patrol,restaurant,shed,kiosk,tower}})();

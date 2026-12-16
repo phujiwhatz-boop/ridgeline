@@ -72,7 +72,7 @@ const VR=(()=>{
     // put it where you're looking
     base.updateMatrix();const hp=cam.position.clone().applyMatrix4(base.matrix),q=cam.quaternion.clone().premultiply(base.quaternion),f=new THREE.Vector3(0,0,-1).applyQuaternion(q);f.y=0;if(f.lengthSq()<1e-4)f.set(0,0,-1);f.normalize();
     MENU.m.position.copy(hp).addScaledVector(f,1.25);MENU.m.position.y=hp.y-.05;MENU.m.rotation.set(0,Math.atan2(-f.x,-f.z),0);MENU.m.visible=true;HUD.m.visible=false}
-  function closeMenu(){menuOn=false;mapOn=false;MAP.m.visible=false;MENU.m.visible=false;HUD.m.visible=!!session}
+  function closeMenu(){menuOn=false;mapOn=false;MAP.m.visible=false;if(typeof laser!=='undefined')laser.visible=false;MENU.m.visible=false;HUD.m.visible=!!session}
   let menuState='';
 
   // ---------- controllers ----------
@@ -88,11 +88,14 @@ const VR=(()=>{
   function barSteer(S,xrf){if(!xrf||!S.L||!S.R||!S.L.gripSpace||!S.R.gripSpace)return null;const rs=renderer.xr.getReferenceSpace();
     const a=xrf.getPose(S.L.gripSpace,rs),b=xrf.getPose(S.R.gripSpace,rs);if(!a||!b)return null;
     gp.set(b.transform.position.x-a.transform.position.x,b.transform.position.y-a.transform.position.y,b.transform.position.z-a.transform.position.z);
+    // measure relative to the way you're facing on the bike (after recentering), not the room
+    base.updateMatrix();gp.applyQuaternion(base.quaternion);
     const hz=Math.hypot(gp.x,gp.z);if(hz<.12)return null;
     const twist=Math.atan2(-gp.z,gp.x),tilt=Math.atan2(gp.y,hz); // twist > 0: bars turned left; tilt < 0: right hand lower
     return clamp(-twist/.42-tilt/.7,-1,1)}
 
-  function input(dt,xrf){
+  let curX=null;
+  function input(dt,xrf){curX=xrf;
     if(!session)return;const S=srcs(),L=S.L,R=S.R;if(introT>0)introT-=dt;
     // menus the headset can't show go straight back to riding
     if(state==='map'||state==='garage'){dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'}));return}
@@ -158,7 +161,7 @@ const VR=(()=>{
     if(l&&r){const dx=r.x-l.x,dz=r.z-l.z;if(Math.hypot(dx,dz)>.15)twist=-Math.atan2(-dz,dx)/.5}
     return clamp(lean*.6+twist*.7,-1,1)}
   // ---------- trail map panel ----------
-  const MAP=panel(1024,1024,1.2,1.2);MAP.m.renderOrder=1003;let mapOn=false,mapT=[],mcur={x:0,z:0},mzoom=1,mhot=null,mrot=0,mctr={x:0,z:0},mscale=1,mapDirty=true;
+  const MAP=panel(1024,1024,1.2,1.2);MAP.m.renderOrder=1003;let mhotP=null,mlast={},mapOn=false,mapT=[],mcur={x:0,z:0},mzoom=1,mhot=null,mrot=0,mctr={x:0,z:0},mscale=1,mapDirty=true;
   function openMap(){mapOn=true;MENU.m.visible=false;MAP.m.position.copy(MENU.m.position);MAP.m.rotation.copy(MENU.m.rotation);MAP.m.visible=true;
     const home=RES.home||{x:0,z:0},pk=PEAKS&&PEAKS[0]||{x:home.x,z:home.z-1};mrot=-Math.PI/2-Math.atan2(pk.z-home.z,pk.x-home.x);
     mapT=[];for(const L of LIFTS){const l=Math.hypot(L.T.x-L.B.x,L.T.z-L.B.z),dx=(L.T.x-L.B.x)/l,dz=(L.T.z-L.B.z)/l;mapT.push({n:'🚡 '+L.name,x:L.B.x,z:L.B.z,go:()=>travel(L.B.x-dx*8,L.B.z-dz*8,Math.atan2(dx,dz))})}
@@ -166,7 +169,7 @@ const VR=(()=>{
     for(const run of RUNS){const pa=world.paths&&world.paths[run.id];if(!pa)continue;const i=Math.min(5,pa.n-4);mapT.push({n:run.name,diff:run.diff,x:pa.xs[i],z:pa.zs[i],go:()=>travel(pa.xs[i],pa.zs[i],Math.atan2(pa.xs[i+3]-pa.xs[i],pa.zs[i+3]-pa.zs[i]))})}
     const xs=BOUNDARY.map(p=>p[0]),zs=BOUNDARY.map(p=>p[1]);mctr={x:(Math.min(...xs)+Math.max(...xs))/2,z:(Math.min(...zs)+Math.max(...zs))/2};
     let ext=0;for(const p of BOUNDARY){const[u,v]=rot(p[0]-mctr.x,p[1]-mctr.z);ext=Math.max(ext,Math.abs(u),Math.abs(v))}mscale=470/ext;mzoom=1;mcur={x:P.p.x,z:P.p.z};mapDirty=true;drawMap()}
-  function closeMap(){mapOn=false;MAP.m.visible=false;MENU.m.visible=true;buildItems();drawMenu()}
+  function closeMap(){mapOn=false;MAP.m.visible=false;laser.visible=false;MENU.m.visible=true;buildItems();drawMenu()}
   const rot=(x,z)=>{const c=Math.cos(mrot),s=Math.sin(mrot);return[x*c-z*s,x*s+z*c]};
   const toM=(x,z)=>{const[u,v]=rot(x-mcur.x,z-mcur.z);return[512+u*mscale*mzoom,512+v*mscale*mzoom]};
   function drawMap(){const x=MAP.x;x.clearRect(0,0,1024,1024);x.fillStyle='rgba(236,241,247,.97)';rr(x,4,4,1016,1016,36);x.fill();x.save();rr(x,4,4,1016,1016,36);x.clip();
@@ -180,14 +183,32 @@ const VR=(()=>{
     // the spot the cursor is over
     let best=null,bd=60/(mscale*mzoom);for(const t of mapT){const d=Math.hypot(t.x-mcur.x,t.z-mcur.z);if(d<bd){bd=d;best=t}}mhot=best;
     x.strokeStyle='#121a26';x.lineWidth=3;x.beginPath();x.arc(512,512,16,0,7);x.moveTo(512,484);x.lineTo(512,500);x.moveTo(512,524);x.lineTo(512,540);x.moveTo(484,512);x.lineTo(500,512);x.moveTo(524,512);x.lineTo(540,512);x.stroke();
-    x.restore();x.textAlign='center';x.fillStyle='rgba(14,20,30,.9)';rr(x,40,30,944,70,22);x.fill();x.fillStyle='#fff';x.font='800 38px system-ui,sans-serif';x.fillText(best?best.n:RES.name+' trail map',512,78,900);
-    x.fillStyle='rgba(14,20,30,.85)';rr(x,40,930,944,62,20);x.fill();x.fillStyle='#d6dde8';x.font='600 25px system-ui,sans-serif';x.fillText(best?'A or trigger: go there · left stick: move · right stick: zoom · B: back':'Left stick: move · right stick: zoom · B: back',512,970,920);
+    if(mptr){x.fillStyle='#ff5a1f';x.strokeStyle='#fff';x.lineWidth=4;x.beginPath();x.arc(mptr.px,mptr.py,13,0,7);x.fill();x.stroke()}
+    x.restore();x.textAlign='center';x.fillStyle='rgba(14,20,30,.9)';rr(x,40,30,944,70,22);x.fill();x.fillStyle='#fff';x.font='800 38px system-ui,sans-serif';const lbl=mptr?(mhotP?mhotP.n:'Teleport here'):best?best.n:RES.name+' trail map';x.fillText(lbl,512,78,900);
+    x.fillStyle='rgba(14,20,30,.85)';rr(x,40,930,944,62,20);x.fill();x.fillStyle='#d6dde8';x.font='600 25px system-ui,sans-serif';x.fillText('Point and pull the trigger to teleport · A: go to the crosshair · sticks: move and zoom · B: back',512,970,920);
     MAP.t.needsUpdate=true;mapDirty=false}
+  const fromM=(px,py)=>{const u=(px-512)/(mscale*mzoom),v=(py-512)/(mscale*mzoom),c=Math.cos(mrot),s=Math.sin(mrot);return{x:mcur.x+u*c+v*s,z:mcur.z-u*s+v*c}};
+  const laserG=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,0,0,-1],3)),laser=new THREE.Line(laserG,new THREE.LineBasicMaterial({color:0xff5a1f,depthTest:false,transparent:true}));laser.renderOrder=1004;laser.frustumCulled=false;laser.visible=false;camera.add(laser);
+  let mptr=null;const rq=new THREE.Quaternion(),rd=new THREE.Vector3(),ro=new THREE.Vector3(),pn=new THREE.Vector3(),tq=new THREE.Quaternion();
+  // point the right controller at the map: where the beam lands is where you go
+  function pointAt(R){mptr=null;laser.visible=false;if(!curX||!R||!R.targetRaySpace)return;const p=curX.getPose(R.targetRaySpace,renderer.xr.getReferenceSpace());if(!p)return;base.updateMatrix();
+    const t=p.transform;ro.set(t.position.x,t.position.y,t.position.z).applyMatrix4(base.matrix);rq.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w).premultiply(base.quaternion);rd.set(0,0,-1).applyQuaternion(rq);
+    pn.set(0,0,1).applyQuaternion(MAP.m.quaternion);const den=rd.dot(pn);if(Math.abs(den)<1e-4)return;const k=MAP.m.position.clone().sub(ro).dot(pn)/den;if(k<=0)return;
+    const hit=ro.clone().addScaledVector(rd,k),loc=hit.clone().sub(MAP.m.position).applyQuaternion(tq.copy(MAP.m.quaternion).invert());
+    const px=(loc.x/1.2+.5)*1024,py=(.5-loc.y/1.2)*1024;laser.visible=true;const a=laserG.attributes.position;a.setXYZ(0,ro.x,ro.y,ro.z);a.setXYZ(1,hit.x,hit.y,hit.z);a.needsUpdate=true;
+    if(px<0||py<0||px>1024||py>1024)return;mptr={px,py,w:fromM(px,py)}}
+  function goTo(w){// snap to a lift, village or run nearby, otherwise land on the spot facing downhill
+    let best=null,bd=45/(mscale*mzoom)+15;for(const t of mapT){const d=Math.hypot(t.x-w.x,t.z-w.z);if(d<bd){bd=d;best=t}}
+    mapOn=false;MAP.m.visible=false;laser.visible=false;closeMenu();if(best){best.go();return}
+    const x=w.x,z=w.z,gx=world.Hbase(x+2,z)-world.Hbase(x-2,z),gz=world.Hbase(x,z+2)-world.Hbase(x,z-2);travel(x,z,Math.atan2(-gx,-gz))}
   function mapInput(dt,L,R,A,B,X,tR,tL,ly,ry,lx){const sp=600/(mscale*mzoom)*dt*2.2;const ix=Math.abs(lx)>.15?lx:0,iy=Math.abs(ly)>.15?ly:0;
     if(ix||iy){const c=Math.cos(-mrot),s=Math.sin(-mrot);mcur.x+=(ix*c-iy*s)*sp;mcur.z+=(ix*s+iy*c)*sp;mapDirty=true}
     if(Math.abs(ry)>.2){mzoom=clamp(mzoom*Math.exp(-ry*dt*1.6),.6,6);mapDirty=true}
     if(mapDirty||Math.random()<.1)drawMap();
-    const go=edge('A',A)|edge('X',X)|edge('tR',tR>.6)|edge('tL',tL>.6);if(go&&mhot){buzz(R,.3,30);const t=mhot;mapOn=false;MAP.m.visible=false;closeMenu();t.go()}
+    pointAt(R);if(mptr){const pk=mptr;let b=null,bd=45/(mscale*mzoom)+15;for(const t of mapT){const d=Math.hypot(t.x-pk.w.x,t.z-pk.w.z);if(d<bd){bd=d;b=t}}if(b!==mhotP){mhotP=b;mapDirty=true}if(Math.hypot(pk.px-(mlast.px||0),pk.py-(mlast.py||0))>4){mlast=pk;mapDirty=true}}else if(mlast.px!=null){mlast={};mapDirty=true}
+    const tg=edge('tR',tR>.6),go=edge('A',A)|edge('X',X)|edge('tL',tL>.6);
+    if(tg&&mptr){buzz(R,.35,40);goTo(mptr.w);return}
+    if(go||tg){buzz(R,.3,30);goTo(mhot?{x:mhot.x,z:mhot.z}:{x:mcur.x,z:mcur.z});return}
     if(edge('B',B))closeMap();edge('Y',false)}
   // ---------- each frame, just before drawing ----------
   function pre(dt,xrf){
