@@ -26,9 +26,10 @@ const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const UP=V3(0,1,0);
 
 // ---------- renderer / scene ----------
-const QUALITY={high:true};try{QUALITY.high=localStorage.getItem('rl2-q')!=='low'}catch(e){}
+const QUALITY={high:true,ultra:false};try{const q=localStorage.getItem('rl2-q');QUALITY.high=q!=='low';QUALITY.ultra=q==='ultra'}catch(e){}
+const qRatio=()=>QUALITY.ultra?Math.min(devicePixelRatio,2):QUALITY.high?Math.min(devicePixelRatio,1.75):1;
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(QUALITY.high?Math.min(devicePixelRatio,1.75):1);
+renderer.setPixelRatio(qRatio());
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputEncoding=THREE.sRGBEncoding;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.8;
@@ -36,7 +37,7 @@ renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 // VR (WebXR): game reads these; vr.js fills them in while a headset session is running
 renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');
-var XRON=false,LODK=1,FOGK=1;const AX={steer:null};
+var XRON=false,LODK=QUALITY.ultra?1.35:1,FOGK=QUALITY.ultra?.85:1;const AX={steer:null};
 const scene=new THREE.Scene();
 const HOR=C(0xcfe1f2),ZEN=C(0x2c6fc4);
 scene.fog=new THREE.FogExp2(HOR.clone(),.00042);
@@ -47,7 +48,7 @@ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updat
 const SUN=V3(-.78,.42,.42).normalize();
 const hemi=new THREE.HemisphereLight(C(0xb5cdf5),C(0x4f6488),.62);scene.add(hemi);
 const sun=new THREE.DirectionalLight(C(0xffeed6),2.9);
-sun.castShadow=true;sun.shadow.mapSize.set(QUALITY.high?2048:1024,QUALITY.high?2048:1024);
+sun.castShadow=true;{const n=QUALITY.ultra?4096:QUALITY.high?2048:1024;sun.shadow.mapSize.set(n,n)}
 {const s=sun.shadow.camera;s.left=-70;s.right=70;s.top=70;s.bottom=-70;s.near=1;s.far=400}
 sun.shadow.bias=-.0005;sun.shadow.normalBias=.04;
 scene.add(sun,sun.target);

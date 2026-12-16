@@ -10,15 +10,16 @@ function pineGeo(hi,variant){
   // variants 0,1: bare trunk with branches starting high; variant 2: an old tree with low branches
   const parts=[],r=rng(variant*17+3),low=variant===2,base=low?.7:2.5,col=variant===1?COL.pine2:COL.pine;
   if(hi){
-    const tiers=low?5:4;let y=base,rad=low?2.2:1.85;
-    const prof=[[0,y]];
-    for(let t=0;t<tiers;t++){const top=y+(low?1.5:1.35);prof.push([rad*(.95+r()*.1),y+.15],[rad*.38,top]);y=top-.42;rad*=.76}
-    prof.push([.02,y+1.25]);
-    const g=new THREE.LatheGeometry(prof.map(a=>new THREE.Vector2(a[0],a[1])),8).toNonIndexed();g.computeVertexNormals();
-    const nr=g.attributes.normal,c=[];
-    for(let i=0;i<nr.count;i++){const k=col.clone().lerp(COL.snow,ss((nr.getY(i)-.35)/.3)*.92);c.push(k.r,k.g,k.b)}
-    g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));
-    parts.push({g},{g:new THREE.CylinderGeometry(.13,.22,base+.6,7),m:M4(0,(base+.6)/2,0),c:COL.bark});
+    // stacked branch whorls with ragged, drooping tips (a star-shaped skirt), each turned a little, snow on the upper faces
+    const tiers=low?7:6,RS=12;let y=base,rad=low?2.3:1.95;const H=low?1.25:1.12;
+    for(let t=0;t<tiers;t++){const h=H*(1-t*.04),g0=new THREE.CylinderGeometry(rad*.16,rad,h,RS,1,false),p=g0.attributes.position;
+      for(let i=0;i<p.count;i++){const yy=p.getY(i),x=p.getX(i),z=p.getZ(i),rr=Math.hypot(x,z);if(yy<0&&rr>.01){const k=Math.round((Math.atan2(z,x)+Math.PI)/(TAU/RS));const tip=k%2===0,f=tip?1+r()*.12:.66;
+        p.setXYZ(i,x*f,yy-(tip?.22+r()*.12:0),z*f)}}
+      g0.rotateY(r()*TAU);g0.translate(0,y+h/2,0);const g=g0.toNonIndexed();g.computeVertexNormals();
+      const nr=g.attributes.normal,c=[],shade=.88+r()*.2;for(let i=0;i<nr.count;i++){const k=col.clone().multiplyScalar(shade).lerp(COL.snow,ss((nr.getY(i)-.3)/.3)*.94);c.push(k.r,k.g,k.b)}
+      g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));parts.push({g});y+=h*.62;rad*=.8}
+    {const g=new THREE.ConeGeometry(.22,.9,8).toNonIndexed();g.translate(0,y+.4,0);g.computeVertexNormals();const nr=g.attributes.normal,c=[];for(let i=0;i<nr.count;i++){const k=col.clone().lerp(COL.snow,ss((nr.getY(i)-.3)/.3)*.9);c.push(k.r,k.g,k.b)}g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));parts.push({g})}
+    parts.push({g:new THREE.CylinderGeometry(.13,.22,base+.6,7),m:M4(0,(base+.6)/2,0),c:COL.bark});
     if(!low)for(let b=0;b<3;b++){const a=r()*TAU,h=.9+r()*1.3,L=.5+r()*.5;const s=segM([0,h,0],[Math.cos(a)*L,h+.25,Math.sin(a)*L],.05,.02);parts.push({g:s.g,m:s.m,c:COL.bark})}
   }else{
     const H=low?5.8:4.8,g=new THREE.ConeGeometry(low?2:1.7,H,6,1).toNonIndexed();g.translate(0,base+H/2,0);g.computeVertexNormals();

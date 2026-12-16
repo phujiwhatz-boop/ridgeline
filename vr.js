@@ -330,14 +330,14 @@ const VR=(()=>{
     try{const rs=renderer.xr.getReferenceSpace();if(rs&&rs.addEventListener)rs.addEventListener('reset',()=>{needCenter=true})}catch(e){}
     try{const bl=s.renderState.baseLayer;if(bl&&'fixedFoveation' in bl)bl.fixedFoveation=1}catch(e){}
     XRON=true;saved.cam=camMode;camMode='fp';try{document.exitPointerLock()}catch(e){}
-    LODK=.55;FOGK=1.8;scene.fog.density*=1.8;if(world)world.propAt=null;
+    LODK=.55;scene.fog.density=scene.fog.density/FOGK*1.8;FOGK=1.8;if(world)world.propAt=null;
     saved.shadow=sun.shadow.mapSize.x;if(saved.shadow>1024){sun.shadow.mapSize.set(1024,1024);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
     introT=10;needCenter=true;hudKey='';for(const k in prev)prev[k]=true;lastState=state;
     if(state==='paused')pause(false);
   }
   function exit(){if(session)session.end().catch(()=>{})}
   function onEnd(){
-    session=null;XRON=false;camMode=saved.cam||camMode;LODK=1;scene.fog.density/=FOGK;FOGK=1;if(world)world.propAt=null;
+    session=null;XRON=false;camMode=saved.cam||camMode;{const fk=QUALITY.ultra?.85:1;scene.fog.density=scene.fog.density/FOGK*fk;FOGK=fk;LODK=QUALITY.ultra?1.35:1}if(world)world.propAt=null;
     if(saved.shadow&&saved.shadow>1024){sun.shadow.mapSize.set(saved.shadow,saved.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
     sky.scale.setScalar(1);ranges.scale.setScalar(1);WB.visible=false;AX.steer=null;for(const k of VK)keys[k]=false;closeMenu();tags();if(window.MP&&MP.setTalking)MP.setTalking(false);HUD.m.visible=false;vig.visible=false;vigV=0;
     if(state==='ride'||state==='lift')pause(true)}

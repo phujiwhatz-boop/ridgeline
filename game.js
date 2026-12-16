@@ -730,9 +730,12 @@ function renderPauseVeh(){const vb=$('pVeh');if(!vb)return;vb.innerHTML='';const
 let resumeTo='ride';
 function pause(on){if(on){if(state==='ride'||state==='lift')resumeTo=state;state='paused';show('pause');renderPauseVeh();$('pGarage').hidden=mode==='fixed';$('pQuitRace').hidden=!RACE;wxUI()}else{state=resumeTo;show(null)}}
 function toggleHelp(){if(state==='help'){state=prevState;show(prevState==='title'?'title':prevState==='paused'?'pause':null);return}prevState=state;state='help';show('help')}
-function syncOpts(){const c=camMode==='fp'?'First person':'Chase',q=QUALITY.high?'High':'Low';for(const id of['optCam','pCam'])$(id).lastChild.textContent=c;for(const id of['optQ','pQ'])$(id).lastChild.textContent=q}
-function toggleQ(){QUALITY.high=!QUALITY.high;try{localStorage.setItem('rl2-q',QUALITY.high?'high':'low')}catch(e){}
-  renderer.setPixelRatio(QUALITY.high?Math.min(devicePixelRatio,1.75):1);renderer.setSize(innerWidth,innerHeight);syncOpts()}
+function syncOpts(){const c=camMode==='fp'?'First person':'Chase',q=QUALITY.ultra?'Ultra':QUALITY.high?'High':'Low';for(const id of['optCam','pCam'])$(id).lastChild.textContent=c;for(const id of['optQ','pQ'])$(id).lastChild.textContent=q}
+// Low -> High -> Ultra: Ultra adds sharper 4K shadows, full-resolution rendering, a longer view, bloom and a colour grade
+function toggleQ(){const lvl=QUALITY.ultra?'low':QUALITY.high?'ultra':'high';QUALITY.high=lvl!=='low';QUALITY.ultra=lvl==='ultra';try{localStorage.setItem('rl2-q',lvl)}catch(e){}
+  renderer.setPixelRatio(qRatio());renderer.setSize(innerWidth,innerHeight);
+  const n=QUALITY.ultra?4096:QUALITY.high?2048:1024;if(sun.shadow.mapSize.x!==n){sun.shadow.mapSize.set(n,n);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
+  if(!XRON){const fk=QUALITY.ultra?.85:1;scene.fog.density=scene.fog.density/FOGK*fk;FOGK=fk;LODK=QUALITY.ultra?1.35:1;if(world)world.propAt=null}syncOpts()}
 $('resume').onclick=()=>pause(false);
 $('pMap').onclick=()=>{state=resumeTo;toggleMap()};
 $('pHelp').onclick=()=>toggleHelp();$('optHelp').onclick=()=>toggleHelp();$('helpClose').onclick=()=>toggleHelp();
@@ -838,7 +841,7 @@ function frameInner(now,xrf){
   {const tkEl=$('trickKeys');if(tkEl){const sh=state==='ride'&&!P.onGround&&P.airT>.2&&mode==='fixed';if(tkEl._s!==sh){tkEl._s=sh;tkEl.classList.toggle('on',sh)}}}
   if(trickTimer>0){trickTimer-=dt;if(trickTimer<=0)$('trick').classList.remove('on')}
   if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').classList.remove('on')}
-  if(state==='map')renderMap3D();else if(state==='garage')renderGarage(dt);else{renderer.setClearColor(0x000000,1);if(XRON&&typeof VR!=='undefined')VR.pre(dt,xrf);renderer.render(scene,XRON&&typeof VR!=='undefined'?VR.cam:camera)}
+  if(state==='map')renderMap3D();else if(state==='garage')renderGarage(dt);else{renderer.setClearColor(0x000000,1);if(XRON&&typeof VR!=='undefined')VR.pre(dt,xrf);if(!XRON&&QUALITY.ultra&&typeof POST!=='undefined')POST.render(scene,camera);else renderer.render(scene,XRON&&typeof VR!=='undefined'?VR.cam:camera)}
   if(document.pointerLockElement&&!(state==='ride'||state==='lift'))try{document.exitPointerLock()}catch(e){}
 }
 renderCh();syncOpts();
