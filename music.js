@@ -30,7 +30,7 @@ function ui(){const t=M.on?(M.a&&M.order.length?TRACKS[M.order[M.i]][0]:'On'):'O
   const v=document.getElementById('pVol');if(v&&+v.value!==Math.round(M.vol*100))v.value=Math.round(M.vol*100)}
 // browsers only allow sound after you click or press a key
 function kick(){if(!M.started&&M.on)play('silent')}
-addEventListener('pointerdown',kick);addEventListener('keydown',e=>{kick();if(e.code==='KeyN'&&!(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)))M.next()});
+addEventListener('pointerdown',kick);addEventListener('keydown',e=>{kick();if(isKey(e,'song')&&!(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)))M.next()});
 document.addEventListener('visibilitychange',()=>{if(!M.a||!M.on)return;if(document.hidden)M.a.pause();else M.a.play().catch(()=>{})});
 function init(){
   const o=document.getElementById('optMusic');if(o)o.onclick=()=>M.toggle();

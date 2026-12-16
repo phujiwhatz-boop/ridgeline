@@ -3,7 +3,7 @@
 // Peer-to-peer over WebRTC (PeerJS). The host's browser is the hub: everyone sends their state to the host,
 // the host sends everyone's state back. No game server needed; PeerJS's free broker only introduces the browsers.
 (function(){
-const PFX='ridgeline-skibike-v1-',MP_VER='9.1';
+const PFX='ridgeline-skibike-v1-',MP_VER='9.4';
 const MAXP=8,SEND_HZ=15,INTERP=.12;
 const Q=new URLSearchParams(location.search);
 // for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
@@ -33,7 +33,7 @@ function myState(){
   riderQuat(rq);const c=poseParams(),y=P.p.y-(P.onGround?P.sink*.9:0);
   return[+P.p.x.toFixed(2),+y.toFixed(2),+P.p.z.toFixed(2),+rq.x.toFixed(3),+rq.y.toFixed(3),+rq.z.toFixed(3),+rq.w.toFixed(3),
     +c.steer.toFixed(2),+c.whip.toFixed(2),+c.crouch.toFixed(2),+c.lean.toFixed(2),+(c.man||0).toFixed(2),
-    state==='lift'?2:state==='crash'?3:1,Math.round(P.v.length()*3.6),RACE&&RACE.run?1:0,state==='lift'&&curLift?curLift.id:-1,state==='lift'?+liftS.toFixed(1):0,liftRev?1:0,+seatOff.toFixed(2),+(c.push||0).toFixed(2)]}
+    state==='lift'?2:state==='crash'?3:1,Math.round(P.v.length()*3.6),RACE&&RACE.run?1:0,state==='lift'&&curLift?curLift.id:-1,state==='lift'?+liftS.toFixed(1):0,liftRev?1:0,+seatOff.toFixed(2),+((c.push||0)*(c.pushSide||1)).toFixed(2),Object.entries(c.tk||{}).map(([k,v])=>k+':'+v.toFixed(2)).join(',')]}
 
 // ---------- networking ----------
 function newPeer(id){return new Promise((res,rej)=>{const p=id?new Peer(id,PEER_OPTS):new Peer(PEER_OPTS);let done=false;
@@ -166,6 +166,7 @@ function ensureModel(id,pl){let r=MP.remotes.get(id);if(r)return r;
 function addTrail(r,s){const t=r.trail,last=t[t.length-1];if(s[12]===2){return}if(last&&Math.hypot(last[0]-s[0],last[2]-s[2])<3)return;
   if(last&&Math.hypot(last[0]-s[0],last[2]-s[2])>60)t.length=0;t.push([s[0],s[1]+.25,s[2]]);if(t.length>700)t.shift();
   const a=r.line.geometry.attributes.position;t.forEach((p,i)=>a.setXYZ(i,p[0],p[1],p[2]));a.needsUpdate=true;r.line.geometry.setDrawRange(0,t.length)}
+function parseTk(t){const o={};if(t)for(const p of String(t).split(',')){const[k,v]=p.split(':');if(k&&v)o[k]=+v}return o}
 const qa=new THREE.Quaternion(),qb=new THREE.Quaternion(),pv=V3();
 function updRemotes(){const now=performance.now(),rt=now-INTERP*1000;
   for(const id in MP.players){if(id===MP.me)continue;const pl=MP.players[id];if(!pl.st)continue;const r=ensureModel(id,pl);
@@ -176,7 +177,8 @@ function updRemotes(){const now=performance.now(),rt=now-INTERP*1000;
     pv.set(lerp(a[0],s[0],big?1:u),lerp(a[1],s[1],big?1:u),lerp(a[2],s[2],big?1:u));
     qa.set(a[3],a[4],a[5],a[6]);qb.set(s[3],s[4],s[5],s[6]);qa.slerp(qb,big?1:Math.min(1,u));
     const M=r.model;M.root.position.copy(pv);M.root.quaternion.copy(qa);M.root.visible=s[12]!==2||true;
-    poseBike(M,{cf:M.restF,cr:M.restR,frameY:0,framePitch:0,steer:s[7],whip:s[8],crouch:s[9],lean:s[10],absorb:0,skiF:0,skiR:0,push:s[19]||0});M.tiltG.rotation.x=s[11]||0;
+    poseBike(M,{cf:M.restF,cr:M.restR,frameY:0,framePitch:0,steer:s[7],whip:s[8],crouch:s[9],lean:s[10],absorb:0,skiF:0,skiR:0,push:Math.abs(s[19]||0),pushSide:s[19]<0?-1:1,tk:parseTk(s[20]),crash:s[12]===3?1:0});
+    if(s[12]===3&&!r.crashed){r.crashed=true;for(let q=0;q<40;q++)emit(s[0]+(Math.random()-.5),s[1]+.2,s[2]+(Math.random()-.5),(Math.random()-.5)*6,1+Math.random()*3,(Math.random()-.5)*6)}else if(s[12]!==3)r.crashed=false;M.tiltG.rotation.x=s[11]||0;
     if(s[12]===2){M.root.position.y-=.45;poseBike(M,{cf:M.restF,cr:M.restR,frameY:0,framePitch:0,steer:0,whip:0,crouch:.9,lean:0,absorb:.25,skiF:0,skiR:0})} // sitting on the chair
     // name tag
     const d=camera.position.distanceTo(pv);tmp.copy(pv);tmp.y+=2.5;tmp.project(camera);
@@ -319,8 +321,8 @@ MP.toggleVoice=()=>{if(!MP.active){toast('Join or host a lobby first, then turn 
 MP.voiceMode=()=>{VC.mode=VC.mode==='ptt'?'open':'ptt';VC.talking=false;vSave();applyTalk()};
 MP.voiceProx=()=>{VC.prox=!VC.prox;vSave();updVoiceUI()};
 const typing=e=>e.target&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
-addEventListener('keydown',e=>{if(e.code==='KeyV'&&!e.repeat&&!typing(e)&&VC.on&&VC.mode==='ptt'){VC.talking=true;applyTalk()}});
-addEventListener('keyup',e=>{if(e.code==='KeyV'&&VC.talking){VC.talking=false;applyTalk()}});
+addEventListener('keydown',e=>{if(isKey(e,'talk')&&!e.repeat&&!typing(e)&&VC.on&&VC.mode==='ptt'){VC.talking=true;applyTalk()}});
+addEventListener('keyup',e=>{if(isKey(e,'talk')&&VC.talking){VC.talking=false;applyTalk()}});
 addEventListener('blur',()=>{if(VC.talking){VC.talking=false;applyTalk()}});
 MP.embedded=(()=>{try{return window.self!==window.top}catch(e){return true}})();
 MP.open=()=>{state='mp';show('mp');$('mpEmbed').hidden=!MP.embedded;$('mpName').value=myName;renderLobby();if(!MP.active)status('')};
@@ -344,7 +346,7 @@ function init(){
   // in-game chat: T to type, Enter to send, Esc to close
   const say=txt=>{txt=txt.trim().slice(0,140);if(!txt||!MP.active)return;if(MP.host){addChat(myName,txt);sendAll({t:'chat',from:myName,txt})}else toHost({t:'chat',txt})};
   const gi=$('chatIn');
-  addEventListener('keydown',e=>{if(e.code==='KeyT'&&MP.active&&!gi.hidden===false&&(state==='ride'||state==='lift'||state==='crash'||state==='over')&&document.activeElement!==gi&&!(e.target&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))){e.preventDefault();for(const k in keys)keys[k]=false;gi.hidden=false;gi.value='';gi.focus();if(document.exitPointerLock)document.exitPointerLock()}},true);
+  addEventListener('keydown',e=>{if(isKey(e,'chat')&&MP.active&&!gi.hidden===false&&(state==='ride'||state==='lift'||state==='crash'||state==='over')&&document.activeElement!==gi&&!(e.target&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))){e.preventDefault();for(const k in keys)keys[k]=false;gi.hidden=false;gi.value='';gi.focus();if(document.exitPointerLock)document.exitPointerLock()}},true);
   gi.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){say(gi.value);gi.value='';gi.hidden=true;gi.blur()}else if(e.key==='Escape'){gi.hidden=true;gi.blur()}});
   gi.addEventListener('keyup',e=>e.stopPropagation());
   const ci=$('mpChatIn');ci.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'&&ci.value.trim()){const txt=ci.value.trim().slice(0,140);ci.value='';

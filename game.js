@@ -5,22 +5,23 @@ let world=null,fixedWorld=null,endlessWorld=null,mode=null,state='loading',camMo
 const P={p:V3(),v:V3(),sink:0,pow:0,powDist:0,face:0,yaw:0,lean:0,onGround:true,flip:0,flipV:0,spin:0,spinV:0,whip:0,maxWhip:0,airT:0,lock:{},charge:0,slip:0,mode:'carve',
   hockeySide:0,lastSide:1,hockeyDir:0,recover:0,pushT:0,stillT:0,hockeyStart:0,dip:0,crashT:0,score:0,combo:0,lastLand:-9,topSpd:0,bestAir:0,lastAir:0,driftT:0,takeoffAt:null,
   parkSet:new Set(),lifts:new Set(),dist0:0,safe:[],safeT:0,man:false,manBal:0,manN:0,manT:0,manA:0,carveE:0,carveSide:0,carveChain:0,lastBoost:-9,boostFx:0,trail:false,edgeVis:0};
-const fw=V3(),rt=V3(),nrm=V3(),tmp=V3(),tmp2=V3(),smN=V3(0,1,0);
+const fw=V3(),rt=V3(),nrm=V3(),tmp=V3(),tmp2=V3(),tmp3=V3(),smN=V3(0,1,0);
 const REW={buf:[],t:0,on:false,warn:0};
 
 // ---------- input ----------
 const keys={};
-const KMAP={KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyW:'tuck',ArrowUp:'tuck',KeyS:'brake',ArrowDown:'brake',ShiftLeft:'drift',ShiftRight:'drift',Space:'jump',KeyQ:'whipL',KeyE:'whipR',KeyF:'manual',KeyZ:'rewind'};
+let KMAP={};const HELD=['left','right','tuck','brake','drift','jump','whipL','whipR','manual','rewind'];
+function rebuildKmap(){KMAP={};for(const a of HELD)for(const c of BINDS[a])KMAP[c]=a}rebuildKmap();
 addEventListener('keydown',e=>{
   const k=KMAP[e.code];if(k){keys[k]=true;e.preventDefault()}
   if(e.repeat)return;
-  if(e.code==='KeyC'&&(state==='ride'||state==='lift'))toggleCam();
-  if(e.code==='KeyM'&&(state==='ride'||state==='map'))toggleMap();
-  if(e.code==='KeyH'&&(state==='ride'||state==='help'))toggleHelp();
-  if(e.code==='KeyR'&&state==='ride'){if(RACE)startRace(RACE.R);else if(mode==='endless')startMode('endless');else respawn(true)}
-  if(e.code==='KeyR'&&state==='over')startMode('endless');
-  if(e.code==='Enter'&&state==='ride'){if(nearShop()){openGarage('ride');return}const L=nearLift();if(L)rideLift(L)}
-  if(e.code==='Space'&&state==='lift'){liftS=1e9;e.preventDefault()}
+  if(isKey(e,'cam')&&(state==='ride'||state==='lift'))toggleCam();
+  if(isKey(e,'map')&&(state==='ride'||state==='map'))toggleMap();
+  if(isKey(e,'help')&&(state==='ride'||state==='help'))toggleHelp();
+  if(isKey(e,'respawn')&&state==='ride'){if(RACE)startRace(RACE.R);else if(mode==='endless')startMode('endless');else respawn(true)}
+  if(isKey(e,'respawn')&&state==='over')startMode('endless');
+  if(isKey(e,'lift')&&state==='ride'){if(nearShop()){openGarage('ride');return}const L=nearLift();if(L)rideLift(L)}
+  if(isKey(e,'jump')&&state==='lift'){liftS=1e9;e.preventDefault()}
   if(e.code==='Backspace'&&RACE&&(state==='ride'||state==='crash')){endRace();toast('Race abandoned');e.preventDefault()}
   if(e.code==='Escape'){if(state==='ride'||state==='lift')pause(true);else if(state==='paused')pause(false);else if(state==='map')toggleMap();else if(state==='help')toggleHelp();else if(state==='garage')closeGarage();else if(state==='mp')$('mpClose').click();else if(state==='settings'){state='paused';show('pause')}else if(state==='races'){state=GAR.from==='title'?'title':'paused';show(GAR.from==='title'?'title':'pause')}}
 });
@@ -83,7 +84,7 @@ function chime(){if(!ac)return;try{const t=ac.currentTime;[660,880,1320].forEach
 
 // ---------- models in scene ----------
 let cockpit=null,rider=null,STATS=bikeStats(),eyeY=1.72;
-function buildBikes(){if(cockpit)camera.remove(cockpit.root);if(rider)scene.remove(rider.root);STATS=bikeStats();try{visited.veh=visited.veh||{};visited.veh[STATS.kind]=1;saveVisited();if(Object.keys(visited.veh).length>=5)challenge('bikes')}catch(e){}
+function buildBikes(){setTimeout(()=>{try{renderTrickHelp()}catch(e){}},0);if(cockpit)camera.remove(cockpit.root);if(rider)scene.remove(rider.root);STATS=bikeStats();try{visited.veh=visited.veh||{};visited.veh[STATS.kind]=1;saveVisited();if(Object.keys(visited.veh).length>=5)challenge('bikes')}catch(e){}
   cockpit=makeBike(true);camera.add(cockpit.root);for(const k of['head','hips','torso','chest','neck'])cockpit.R[k].visible=false;cockpit.root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.frustumCulled=false}});
   rider=makeBike();scene.add(rider.root);rider.root.visible=false}
 buildBikes();
@@ -162,7 +163,7 @@ function placeAt(x,z,yaw,spd=0){REW.buf.length=0;if(world.lifts)for(const L of w
 function takeoff(){
   normalAt(P.p.x,P.p.z,nrm);setFw(nrm);
   if(P.man)endManual(false);
-  P.onGround=false;P.airT=0;P.spin=0;P.flipV=0;P.spinV=0;P.whip=0;P.maxWhip=0;P.flip=Math.asin(clamp(-fw.y,-1,1));P.carveE=0;P.carveSide=0;
+  P.onGround=false;P.airT=0;P.spin=0;P.flipV=0;P.spinV=0;P.whip=0;P.maxWhip=0;P.tk={hold:{},rot:{}};P.flip=Math.asin(clamp(-fw.y,-1,1));P.carveE=0;P.carveSide=0;
   P.lock={tuck:!!keys.tuck,brake:!!keys.brake,left:!!keys.left,right:!!keys.right};
   P.takeoffAt={x:P.p.x,z:P.p.z,kick:(world.kickers||[]).find(k=>Math.hypot(P.p.x-k.x,P.p.z-k.z)<7)};
   tracks.cut();
@@ -175,7 +176,7 @@ function step(dt){
     return;
   }
   if(state!=='ride')return;
-  if(P.onGround)groundStep(dt);else airStep(dt);
+  P.prevY=P.p.y;if(P.onGround)groundStep(dt);else airStep(dt);
   if(state!=='ride')return;
   suspStep(dt,P.v.length());if(state!=='ride')return;
   world.inBounds(P.p);
@@ -183,9 +184,9 @@ function step(dt){
   if(s>25)challenge('speed');if(s>36.1)challenge('speed2');
   // obstacles
   let hit=null;const px=P.p.x,pz=P.p.z;
-  world.nearObstacles(px,pz,t=>{if(hit)return;const dx=px-t.x,dz=pz-t.z,r=t.r||.6;if(dx*dx+dz*dz<r*r&&(P.onGround||P.p.y<world.Hbase(t.x,t.z)+(t.r>2?8:6)))hit=t});
+  world.nearObstacles(px,pz,t=>{if(hit)return;if(t.roof){const o=world.roofAt(px,pz);if(o===t.roof&&P.prevY<o.eave-.3)hit=t;return}const dx=px-t.x,dz=pz-t.z,r=t.r||.6;if(dx*dx+dz*dz<r*r&&(P.onGround||P.p.y<world.Hbase(t.x,t.z)+(t.r>2?8:6)))hit=t});
   if(hit&&hit.r<.3){P.v.multiplyScalar(.985);hit=null}
-  if(hit){if(s>4.5){crash(hit.r>2?'Ran into a building':'Hit a tree');return}const dx=px-hit.x,dz=pz-hit.z,d=Math.hypot(dx,dz)||1;P.p.x=hit.x+dx/d*hit.r;P.p.z=hit.z+dz/d*hit.r;P.v.multiplyScalar(.3)}
+  if(hit){if(s>4.5){crash(hit.r>2?'Ran into a building':'Hit a tree');return}const dx=px-hit.x,dz=pz-hit.z,d=Math.hypot(dx,dz)||1,rr=hit.roof?Math.hypot(hit.roof.hx,hit.roof.hz)+.3:hit.r;P.p.x=hit.x+dx/d*rr;P.p.z=hit.z+dz/d*rr;if(hit.roof)P.p.y=world.H(P.p.x,P.p.z);P.v.multiplyScalar(.3)}
   for(const n of npcs){const dx=px-n.x,dz=pz-n.z;if(dx*dx+dz*dz<1.2&&P.p.y<world.H(n.x,n.z)+2&&s>4){crash('Collided with a skier');return}}
   // top-to-bottom run challenges + out of bounds
   if(mode==='fixed'){const r=world.runAt(px,pz);
@@ -260,7 +261,7 @@ function groundStep(dt){
   const kd=((keys.tuck&&md==='carve'&&!pushing&&!P.man?.0028:.0045)+(1-groom)*.0015/STATS.float+PD*.004/FL)/STATS.drag;
   if(PD>.18&&spd>6){P.powDist+=spd*dt;if(P.powDist>500)challenge('powder');if(P.powDist>2000)challenge('powder2');if(PD>.45)challenge('deep')}
   const ns=Math.max(0,spd-(mu*G*nrm.y+kd*spd*spd)*dt);if(spd>1e-4)P.v.multiplyScalar(ns/spd);
-  P.pushPh=pushing||P.pushT>0?clamp(1-P.pushT/.42,0,1):0;P.pushT-=dt;if(pushing&&P.pushT<=0){const imp=Math.min(2.2,.7+Math.max(0,7-P.v.length())*.3)*(STATS.push||1);P.v.addScaledVector(fw,imp);P.pushT=.42;P.dip+=.07;thud(2)}
+  P.pushPh=pushing||P.pushT>0?clamp(1-P.pushT/.42,0,1):0;P.pushT-=dt;if(pushing&&P.pushT<=0){const imp=Math.min(2.2,.7+Math.max(0,7-P.v.length())*.3)*(STATS.push||1);P.v.addScaledVector(fw,imp);P.pushT=.42;P.pushSide=-(P.pushSide||1);P.dip+=.07;thud(2)}
   if(P.v.length()<1.2)P.stillT+=dt;else P.stillT=0;
   // manual balance (W forward, S back). It's unstable: it keeps tipping the way it's leaning.
   if(P.man){P.manT+=dt;P.manN+=((Math.random()-.5)*9-P.manN)*Math.min(1,dt*2.5);
@@ -300,11 +301,33 @@ function groundStep(dt){
   const py=P.p.y+P.v.y*dt,hg=world.H(P.p.x,P.p.z);
   if(py>hg+.3){P.p.y=py;takeoff()}else P.p.y=hg;
 }
+// ---------- vehicle tricks: each ride has its own four tricks on Q, E, Shift+Q, Shift+E ----------
+// hold = a grab or pose you keep while holding the key; rot = a spin of part of the vehicle (one per tap, keeps going while held)
+const TRICKS={
+  bike:[{s:0,id:'whipL',name:'Whip left',type:'whip'},{s:1,id:'whipR',name:'Whip right',type:'whip'},{s:2,id:'superman',name:'Superman',type:'hold',pts:900},{s:3,id:'cancan',name:'Can-can',type:'hold',pts:700}],
+  scoot:[{s:0,id:'barspin',name:'Barspin',type:'rot',dur:.36,pts:600},{s:1,id:'tailwhip',name:'Tailwhip',type:'rot',dur:.5,pts:800},{s:2,id:'superman',name:'Superman',type:'hold',pts:900},{s:3,id:'nohander',name:'No-hander',type:'hold',pts:600}],
+  ski:[{s:0,id:'daffy',name:'Daffy',type:'hold',pts:600},{s:1,id:'mute',name:'Mute grab',type:'hold',pts:650},{s:2,id:'iron',name:'Iron cross',type:'hold',pts:750},{s:3,id:'eagle',name:'Spread eagle',type:'hold',pts:600}],
+  board:[{s:0,id:'indy',name:'Indy grab',type:'hold',pts:650},{s:1,id:'melon',name:'Melon grab',type:'hold',pts:650},{s:2,id:'method',name:'Method',type:'hold',pts:850},{s:3,id:'shifty',name:'Shifty',type:'hold',pts:500}],
+  skate:[{s:0,id:'kickflip',name:'Kickflip',type:'rot',dur:.42,pts:600},{s:1,id:'shove',name:'Pop shove-it',type:'rot',dur:.36,pts:450,half:true},{s:2,id:'heelflip',name:'Heelflip',type:'rot',dur:.42,pts:650},{s:3,id:'varial',name:'Varial flip',type:'rot',dur:.5,pts:800}]};
+const SLOT_KEYS=['Q','E','Shift+Q','Shift+E'];function slotKeys(){const q=bindLabel('whipL'),e=bindLabel('whipR'),m=bindLabel('drift');return[q,e,m+'+'+q,m+'+'+e]}
+function slotOn(s){const sh=!!keys.drift;return s===0?keys.whipL&&!sh:s===1?keys.whipR&&!sh:s===2?keys.whipL&&sh:keys.whipR&&sh}
+function vehTricks(){return TRICKS[STATS.kind]||TRICKS.bike}
+const TRICK_CH={tailwhip:'whip',whipL:'whip',whipR:'whip',barspin:'barspin',superman:'superman',daffy:'skitrick',iron:'iron',shifty:'boardtrick',shove:'shove',kickflip:'kickflip',heelflip:'kickflip',varial:'kickflip'};
+function trickPose(){const o={};if(P.onGround||!P.tk)return o;for(const id in P.tk.hold){const a=P.tk.hold[id].a;if(a>.02)o[id]=a}
+  for(const id in P.tk.rot){const r=P.tk.rot[id];if(r.ph>=0)o[id]=r.ph*TAU*(r.half?.5:1)}return o}
+function updTricks(dt){if(!P.tk)P.tk={hold:{},rot:{}};
+  for(const d of vehTricks()){if(d.type==='whip')continue;const held=slotOn(d.s);
+    if(d.type==='hold'){const h=P.tk.hold[d.id]||(P.tk.hold[d.id]={a:0,t:0});h.a+=((held?1:0)-h.a)*Math.min(1,dt*(held?8:9));if(h.a>.8)h.t+=dt}
+    else{const r=P.tk.rot[d.id]||(P.tk.rot[d.id]={ph:-1,n:0,half:!!d.half});if(r.ph<0&&held)r.ph=0;
+      if(r.ph>=0){r.ph+=dt/(d.dur/Math.max(.6,STATS.spin));if(r.ph>=1){r.n++;r.ph=held?r.ph-1:-1}}}}}
+function renderTrickHelp(){const el=$('trickHelp');if(el){el.innerHTML='';const V=VEHICLES.find(v=>v.id===(BUILD.vehicle||'bike'));const h=document.createElement('h4');h.textContent='Tricks on your '+(V?V.name.toLowerCase():'ride');el.append(h);
+    for(const d of vehTricks()){const r=document.createElement('div'),a=document.createElement('span'),b=document.createElement('span');a.innerHTML=slotKeys()[d.s].split('+').map(k=>'<kbd>'+k+'</kbd>').join(' + ');b.textContent=d.name+(d.type==='hold'?' (hold the keys, let go before you land)':d.type==='rot'?' (tap, or hold to keep spinning)':'. Straighten out before you land');r.append(a,b);el.append(r)}}
+  const k=$('trickKeys');if(k)k.textContent=vehTricks().map(d=>slotKeys()[d.s]+' '+d.name.replace(/ (left|right)$/,d.s?' →':' ←')).join('   ·   ')}
 function airStep(dt){
   P.lean*=Math.exp(-6*dt);P.charge=0;P.manA*=Math.exp(-6*dt);P.edgeVis*=Math.exp(-6*dt);
   for(const k in P.lock)if(P.lock[k]&&!keys[k])P.lock[k]=false;
   const on=k=>keys[k]&&!P.lock[k];
-  const sIn=(on('right')?1:0)-(on('left')?1:0),fIn=(on('tuck')?1:0)-(on('brake')?1:0),wIn=(keys.whipR?1:0)-(keys.whipL?1:0);
+  const sIn=(on('right')?1:0)-(on('left')?1:0),fIn=(on('tuck')?1:0)-(on('brake')?1:0),wIn=STATS.kind==='bike'?(slotOn(1)?1:0)-(slotOn(0)?1:0):0;updTricks(dt);
   P.spinV+=(sIn*4.6*STATS.spin-P.spinV)*Math.min(1,dt*(sIn?7:10));
   P.flipV+=(fIn*6.2*STATS.spin-P.flipV)*Math.min(1,dt*(fIn?6:9));
   P.yaw-=P.spinV*dt;P.spin+=P.spinV*dt;P.flip+=P.flipV*dt;
@@ -322,6 +345,8 @@ function airStep(dt){
     if(Math.abs(mis)>.8+(hop?.5:0)+pwL*1.2){crash(mis>0?'Nose-dived the landing':'Landed on the tail');return}
     if(c<.55-(hop?.25:0)-pwL*.4){crash(Math.abs(P.spin)>2?'Over-rotated the spin':'Landed sideways');return}
     if(Math.abs(P.whip)>.45){crash('Landed mid-whip');return}
+    for(const d of vehTricks()){if(d.type==='hold'){const h=P.tk.hold[d.id];if(h&&h.a>.6){crash('Landed still holding the '+d.name.toLowerCase());return}}
+      else if(d.type==='rot'){const r=P.tk.rot[d.id];if(r&&r.ph>=0){if(r.ph>.8){r.n++;r.ph=-1}else if(r.ph<.1)r.ph=-1;else{crash('Landed mid-'+d.name.toLowerCase());return}}}}
     if(vn<-22*(1+STATS.absorb*.12)){crash('Too hard a landing');return}
     SU.vf+=vn*.45;SU.vr+=vn*.45;
     P.v.copy(tmp).multiplyScalar(1-Math.min(.3,-vn*.009));thud(-vn);P.dip=clamp(-vn*.022,.05,.45);
@@ -339,11 +364,16 @@ function landTrick(){
   else if(nf>0){name=m(nf)+'Front flip';pts=nf*1200;challenge('front')}
   else if(nf<0){name=m(-nf)+'Backflip';pts=-nf*1000;challenge('back')}
   else if(sp){name=String(deg);pts=sp*600}
-  if(P.maxWhip>.7){const wn={skate:'Shove-it',scoot:'Tailwhip',ski:'Daffy',board:'Shifty'}[STATS.kind]||'Whip';name=name?name+' + '+wn.toLowerCase():wn;pts+=STATS.kind==='bike'?500:650;challenge(STATS.kind==='skate'?'shove':'whip');if(STATS.kind==='ski'||STATS.kind==='board')challenge(STATS.kind+'trick')}
+  const parts=[];
+  if(STATS.kind==='bike'&&P.maxWhip>.7){parts.push('Whip');pts+=500;challenge('whip')}
+  if(P.tk)for(const d of vehTricks()){if(d.type==='hold'){const h=P.tk.hold[d.id];if(h&&h.t>.22){parts.push(d.name);pts+=d.pts+Math.round(h.t*450);if(TRICK_CH[d.id])challenge(TRICK_CH[d.id]);if(STATS.kind==='board'&&h.t>=1&&d.id!=='shifty')challenge('grab')}}
+    else if(d.type==='rot'){const r=P.tk.rot[d.id];if(r&&r.n){parts.push(m(r.n)+d.name);pts+=Math.round(d.pts*r.n*(r.n>1?1.3:1));if(TRICK_CH[d.id])challenge(TRICK_CH[d.id])}}}
+  if(parts.length){name=name?name+' + '+parts.join(' + ').toLowerCase():parts.join(' + ')}
+  const trickd=parts.length>0;
   if(STATS.kind==='skate'&&P.airT>.35&&!P.takeoffAt?.kick){name=name||'Ollie';challenge('ollie')}
   const T=P.takeoffAt;
   if(T&&T.kick&&mode==='fixed'){if(T.kick.park===5){P.parkSet.add(T.kick.id);if(P.parkSet.size>=5)challenge('park')}if(T.kick.size==='XXL')challenge('xxl')}
-  if(Math.abs(nf)>=2)challenge('double');if(sp>=2)challenge('720');if(sp>=3)challenge('1080');if(nf&&sp&&P.maxWhip>.7)challenge('kitchen');if(P.airT>3)challenge('air3');
+  if(Math.abs(nf)>=2)challenge('double');if(sp>=2)challenge('720');if(sp>=3)challenge('1080');if(nf&&sp&&trickd)challenge('kitchen');if(P.airT>3)challenge('air3');
   if(!name&&P.airT>.7)name=P.airT>1.4?'Big air':'Air';
   if(!name)return;
   pts+=Math.round(P.airT*150);
@@ -352,7 +382,7 @@ function landTrick(){
   popTrick(name+(P.combo>1?`  ×${P.combo}`:''),`+${pts.toLocaleString()} · ${P.airT.toFixed(1)} s air`);
 }
 function crash(why){if(state==='ride'&&window.MUSIC&&MUSIC.chime)MUSIC.chime();
-  if(state!=='ride')return;P.crashes=(P.crashes||0)+1;state='crash';P.crashT=0;P.whyCrash=why;thud(16);P.parkSet.clear();P.combo=0;P.man=false;P.carveChain=0;tracks.cut();
+  if(state!=='ride')return;P.crashes=(P.crashes||0)+1;state='crash';P.crashSide=P.lean<0?-1:1;P.crashT=0;P.whyCrash=why;thud(16);P.parkSet.clear();P.combo=0;P.man=false;P.carveChain=0;tracks.cut();
   flash(.75);$('crashMsg').textContent=why;$('crashMsg').classList.add('on');
 }
 function respawn(manual){
@@ -403,7 +433,7 @@ function updateCamera(dt){
   if(state==='lift'){
     const d=curLift.dir,sg=liftRev?-1:1,a=liftLook,ca=Math.cos(a),sa=Math.sin(a);f0.set(sg*(d.x*ca+d.z*sa),-.16+liftPitch,sg*(-d.x*sa+d.z*ca)).normalize();
     cockpit.root.visible=false;
-    if(camMode==='chase'){camT.copy(P.p).addScaledVector(tmp.set(f0.x,0,f0.z).normalize(),-7).add(tmp2.set(0,2.4,0));chasePos.lerp(camT,1-Math.exp(-dt*6));camera.position.copy(chasePos);camera.up.set(0,1,0);camera.lookAt(tmp.copy(P.p).add(tmp2.set(0,.8,0)));
+    if(camMode==='chase'){tmp.set(f0.x,0,f0.z).normalize();{const ca=Math.cos(CAM.a),sa=Math.sin(CAM.a);tmp.set(tmp.x*ca+tmp.z*sa,0,-tmp.x*sa+tmp.z*ca)}camT.copy(P.p).addScaledVector(tmp,-(CAM.d+1)).add(tmp2.set(0,CAM.h-.2,0));chasePos.lerp(camT,1-Math.exp(-dt*6));camera.position.copy(chasePos);camera.up.set(0,1,0);camera.lookAt(tmp.copy(P.p).add(tmp2.set(0,.8,0)));
       rider.root.visible=true;rider.root.position.copy(P.p);if(!curLift.surf)rider.root.position.y-=.45;rider.root.rotation.set(0,P.yaw+Math.PI,0);poseBike(rider,{cf:rider.restF,cr:rider.restR,frameY:0,framePitch:0,steer:0,whip:0,crouch:.9,lean:0,absorb:.25,skiF:0,skiR:0})}
     else{camera.position.copy(P.p).add(tmp.set(0,curLift.surf?1.6:.9,0));camera.up.set(0,1,0);camera.lookAt(tmp2.copy(camera.position).add(f0));rider.root.visible=false}
     mouseLook(dt);fovTo(68,dt);return;
@@ -412,12 +442,13 @@ function updateCamera(dt){
     const vh=tmp.copy(P.v).setY(0);
     if(vh.length()>3&&state!=='crash')chaseDir.lerp(vh.normalize(),Math.min(1,dt*(air?1.5:3))).normalize();
     else if(state==='ride'&&P.onGround&&spd<1)chaseDir.lerp(tmp.set(Math.sin(P.yaw),0,Math.cos(P.yaw)),Math.min(1,dt*2)).normalize();
-    camT.copy(P.p).addScaledVector(chaseDir,-6).add(tmp2.set(0,2.6,0));
+    {const ca=Math.cos(CAM.a),sa=Math.sin(CAM.a);tmp3.set(chaseDir.x*ca+chaseDir.z*sa,0,-chaseDir.x*sa+chaseDir.z*ca)}
+    camT.copy(P.p).addScaledVector(tmp3,-CAM.d).add(tmp2.set(0,CAM.h,0));
     const gh=world.H(camT.x,camT.z)+1.3;if(camT.y<gh)camT.y=gh;
     chasePos.lerp(camT,1-Math.exp(-dt*(air?5:9)));
     {const gh2=world.H(chasePos.x,chasePos.z)+1.1;if(chasePos.y<gh2)chasePos.y=gh2}
     camera.position.copy(chasePos);camera.up.set(0,1,0);
-    camera.lookAt(tmp.copy(P.p).addScaledVector(chaseDir,2.5).add(tmp2.set(0,.9,0)));
+    camera.lookAt(tmp.copy(P.p).addScaledVector(chaseDir,2.5*Math.cos(CAM.a)).add(tmp2.set(0,.9,0)));
     cockpit.root.visible=false;rider.root.visible=true;rider.root.position.copy(P.p);if(P.onGround)rider.root.position.y-=P.sink*.9;posRider(rider,dt);
     mouseLook(dt);fovTo(clamp(65+spd*.35+P.boostFx*5,65,90),dt);return;
   }
@@ -459,10 +490,18 @@ function updateCamera(dt){
   if(mouseLook(dt)&&cb.visible){const qi=mlQ.clone().invert();cb.position.applyQuaternion(qi);cb.quaternion.premultiply(qi)}
 }
 // ---------- mouse look: click the game to grab the mouse, move it to look around, Esc lets go ----------
+// chase camera you can place yourself: drag to swing it around and raise or lower it, scroll to zoom; remembered
+const CAM={a:0,h:2.6,d:6};try{Object.assign(CAM,JSON.parse(localStorage.getItem('rl2-chasecam')||'{}'))}catch(e){}
+function saveCam(){try{localStorage.setItem('rl2-chasecam',JSON.stringify(CAM))}catch(e){}}
+let camDrag=false;
+renderer.domElement.addEventListener('mousedown',e=>{if(e.button===0&&camMode==='chase'&&(state==='ride'||state==='lift'))camDrag=true});
+addEventListener('mouseup',()=>{if(camDrag){camDrag=false;saveCam()}});
+renderer.domElement.addEventListener('wheel',e=>{if(camMode!=='chase'||!(state==='ride'||state==='lift'))return;CAM.d=clamp(CAM.d*(1+Math.sign(e.deltaY)*.08),2.5,22);saveCam()},{passive:true});
+function resetCam(){Object.assign(CAM,{a:0,h:2.6,d:6});saveCam();toast('Chase camera reset')}
 let mlY=0,mlP=0,mlIdle=9;const mlQ=new THREE.Quaternion(),mlE=new THREE.Euler(0,0,0,'YXZ');
 let mouseOn=true;try{mouseOn=localStorage.getItem('rl2-mouse')!=='off'}catch(e){}
 renderer.domElement.addEventListener('click',()=>{if(mouseOn&&(state==='ride'||state==='lift')&&renderer.domElement.requestPointerLock)try{renderer.domElement.requestPointerLock()}catch(e){}});
-addEventListener('mousemove',e=>{if(document.pointerLockElement!==renderer.domElement)return;mlY=clamp(mlY-e.movementX*.0022,-2.2,2.2);mlP=clamp(mlP-e.movementY*.0022,-1.1,1);mlIdle=0});
+addEventListener('mousemove',e=>{if(camDrag&&camMode==='chase'){CAM.a=wrapPi(CAM.a-e.movementX*.006);CAM.h=clamp(CAM.h-e.movementY*.025,.6,16);return}if(document.pointerLockElement!==renderer.domElement)return;mlY=clamp(mlY-e.movementX*.0022,-2.2,2.2);mlP=clamp(mlP-e.movementY*.0022,-1.1,1);mlIdle=0});
 function mouseLook(dt){mlIdle+=dt;
   // in a run the view drifts back to straight ahead when you stop moving the mouse
   if(state==='ride'&&mlIdle>1.2){const k=Math.min(1,dt*2.5);mlY-=mlY*k;mlP-=mlP*k}
@@ -472,7 +511,7 @@ function fovTo(f,dt){fov+=(f-fov)*Math.min(1,dt*3);camera.fov=fov;camera.updateP
 const rm=new THREE.Matrix4(),rF=V3(),rU=V3(),rR=V3();
 function posePlayer(R,dt){
   poseBike(R,{cf:SU.cf,cr:SU.cr,frameY:SU.ym,framePitch:SU.pitch,steer:steerA,whip:P.onGround?0:P.whip*.95,skiF:SU.skiF-SU.pitch,skiR:SU.skiR-SU.pitch,
-    crouch:clamp((keys.tuck&&P.onGround&&P.v.length()>7?.55:0)+P.charge*1.3+(P.man?.15:0)+P.edgeVis*.25,0,1),lean:P.onGround?P.lean:0,absorb:SU.absorb,push:P.pushPh||0});
+    crouch:clamp((keys.tuck&&P.onGround&&P.v.length()>7?.55:0)+P.charge*1.3+(P.man?.15:0)+P.edgeVis*.25,0,1),lean:P.onGround?P.lean:0,absorb:SU.absorb,push:P.pushPh||0,pushSide:P.pushSide||1,tk:trickPose(),crash:state==='crash'?Math.min(1,P.crashT*5):0});
   R.tiltG.rotation.x=P.manA;
 }
 // rider orientation (shared with multiplayer so friends see exactly how you're rotated)
@@ -481,11 +520,11 @@ function riderQuat(q){
   else{const c=Math.cos(P.flip),s=Math.sin(P.flip);tmp.set(Math.sin(P.yaw),0,Math.cos(P.yaw));rF.copy(tmp).multiplyScalar(c);rF.y-=s;rU.copy(tmp).multiplyScalar(s);rU.y+=c}
   rR.crossVectors(rF,rU).normalize();rU.crossVectors(rR,rF).normalize();
   let a=P.onGround?(P.mode==='hockey'?P.hockeySide*.35:P.mode==='drift'?P.lean*.3:P.lean*.35+P.edgeVis*Math.sign(P.lean)*.4):0;
-  if(state==='crash')a=P.crashT*7;
+  if(state==='crash')a=(P.crashSide||1)*1.45*(1-Math.exp(-P.crashT*7));
   const ca=Math.cos(a),sa=Math.sin(a);tmp.copy(rU).multiplyScalar(ca).addScaledVector(rR,sa);rR.multiplyScalar(ca).addScaledVector(rU,-sa);rU.copy(tmp);
   rm.makeBasis(rR,rU,tmp2.copy(rF).negate());return q.setFromRotationMatrix(rm)}
 function poseParams(){return{cf:SU.cf,cr:SU.cr,frameY:SU.ym,framePitch:SU.pitch,steer:steerA,whip:P.onGround?0:P.whip*.95,skiF:SU.skiF-SU.pitch,skiR:SU.skiR-SU.pitch,
-    crouch:clamp((keys.tuck&&P.onGround&&P.v.length()>7?.55:0)+P.charge*1.3+(P.man?.15:0)+P.edgeVis*.25,0,1),lean:P.onGround?P.lean:0,absorb:SU.absorb,man:P.manA,push:P.pushPh||0}}
+    crouch:clamp((keys.tuck&&P.onGround&&P.v.length()>7?.55:0)+P.charge*1.3+(P.man?.15:0)+P.edgeVis*.25,0,1),lean:P.onGround?P.lean:0,absorb:SU.absorb,man:P.manA,push:P.pushPh||0,pushSide:P.pushSide||1,tk:trickPose(),crash:state==='crash'?Math.min(1,P.crashT*5):0}}
 function posRider(R,dt){
   if(P.onGround||state==='crash'){rF.copy(fw);rU.copy(smN)}
   else{const c=Math.cos(P.flip),s=Math.sin(P.flip);tmp.set(Math.sin(P.yaw),0,Math.cos(P.yaw));rF.copy(tmp).multiplyScalar(c);rF.y-=s;rU.copy(tmp).multiplyScalar(s);rU.y+=c}
@@ -545,8 +584,8 @@ const CH=[
   ['speed','Hit '+uKmh(90)],['speed2','Hit '+uKmh(130)],['carve','Chain 5 carve boosts'],['carve10','Chain 10 carve boosts'],['manual','Hold a manual for 5 seconds'],['manual10','Hold a manual for 10 seconds'],
   ['hockey','Hockey stop from over '+uKmh(50)],['drift','Hold a drift for 3 seconds'],
   // tricks
-  ['back','Land a backflip'],['front','Land a front flip'],['double','Land a double flip'],['misty','Land a misty or a cork'],['720','Land a 720'],['1080','Land a 1080'],['whip','Land a whip'],
-  ['kitchen','Land a flip + spin + whip in one jump'],['air3','Get 3 seconds of airtime'],['combo4','Land a 4-trick combo'],['combo','Score 10,000 points in one trick'],['score','Reach 50,000 points in one session'],
+  ['back','Land a backflip'],['front','Land a front flip'],['double','Land a double flip'],['misty','Land a misty or a cork'],['720','Land a 720'],['1080','Land a 1080'],['whip','Land a whip or a tailwhip'],
+  ['kitchen','Land a flip + spin + a vehicle trick in one jump'],['air3','Get 3 seconds of airtime'],['combo4','Land a 4-trick combo'],['combo','Score 10,000 points in one trick'],['score','Reach 50,000 points in one session'],
   ['park','Land all 5 Hucker Park jumps in one go'],['xxl','Land the XXL in Sky Park'],
   // runs
   ['widow','Ride Widowmaker top to bottom'],['trail',"Ride Needle's Eye top to bottom without crashing"],['sap','Ride Sap Trail top to bottom without crashing'],
@@ -557,7 +596,7 @@ const CH=[
   // exploring
   ['lift','Ride a chairlift'],['tbar','Ride a T-bar'],['glacier','Ride the Glacier Express'],['link','Ride both village link gondolas'],['peaks','Reach the top of all six big peaks (by lift)'],['villages','Visit all three villages'],['lifts','Ride every lift on the mountain ('+LIFTS.length+')'],
   // races and garage
-  ['bikes','Ride all five: ski bike, skis, snowboard, scooter and snowskate'],['skitrick','Land a daffy on skis'],['boardtrick','Land a shifty on a snowboard'],['ollie','Ollie the snowskate (hold and release jump)'],['shove','Land a shove-it on the snowskate'],['scootbowl','Ride Powder Bowl on the snow scooter'],
+  ['bikes','Ride all five: ski bike, skis, snowboard, scooter and snowskate'],['skitrick','Land a daffy on skis'],['boardtrick','Land a shifty on a snowboard'],['ollie','Ollie the snowskate (hold and release jump)'],['barspin','Land a barspin on the snow scooter'],['superman','Land a superman on the ski bike or scooter'],['iron','Land an iron cross on skis'],['grab','Hold a snowboard grab for a full second'],['kickflip','Land a kickflip, heelflip or varial on the snowskate'],['shove','Land a shove-it on the snowskate'],['scootbowl','Ride Powder Bowl on the snow scooter'],
   ['gold','Win a gold medal in a race'],['races','Finish all 8 races'],['golds','Win gold in 4 different races'],['tune','Change your setup at Yelo Shak Tuning'],
 ];
 let visited={v:{},l:{},r:{}};try{visited=Object.assign(visited,JSON.parse(localStorage.getItem('rl2-vis')||'{}'))}catch(e){}
@@ -644,6 +683,15 @@ $('pUnits').onclick=$('optUnits').onclick=()=>{UNITS.imp=!UNITS.imp;try{localSto
 $('pShareLift').onclick=()=>{MP.share=!MP.share;try{localStorage.setItem('rl2-sharelift',MP.share?'on':'off')}catch(e){}syncNavOpts()};
 let miniOn=true;try{miniOn=localStorage.getItem('rl2-mini')!=='off'}catch(e){}
 function syncMini(){$('mini').style.display=miniOn?'':'none';$('pMiniOn').textContent='Minimap: '+(miniOn?'Shown':'Hidden')}
+$('pCamReset').onclick=resetCam;
+let bindWait=null;
+function renderBinds(){const el=$('bindList');if(!el)return;el.innerHTML='';for(const a in BIND_DEF){const r=document.createElement('div');r.className='bindRow';const n=document.createElement('span');n.textContent=BIND_NAMES[a];
+    const b=document.createElement('button');b.className='chip'+(bindWait===a?' on':'');b.textContent=bindWait===a?'Press a key… (Esc cancels)':keyName(BINDS[a][0])+(BINDS[a][1]?'  ·  '+keyName(BINDS[a][1]):'');
+    b.onclick=()=>{bindWait=bindWait===a?null:a;renderBinds()};r.append(n,b);el.append(r)}}
+addEventListener('keydown',e=>{if(!bindWait)return;e.preventDefault();e.stopImmediatePropagation();const a=bindWait;bindWait=null;
+  if(e.code!=='Escape'){const old=BINDS[a][0];for(const o in BINDS)if(o!==a&&BINDS[o][0]===e.code){BINDS[o][0]=old;toast(BIND_NAMES[o]+' moved to '+keyName(old))}
+    for(const o in BINDS)if(o!==a&&BINDS[o][1]===e.code)BINDS[o].splice(1,1);BINDS[a][0]=e.code;saveBinds();rebuildKmap();renderTrickHelp()}renderBinds()},true);
+$('bindReset').onclick=()=>{BINDS=JSON.parse(JSON.stringify(BIND_DEF));saveBinds();rebuildKmap();renderTrickHelp();renderBinds();toast('Keys reset')};renderBinds();
 $('pMiniOn').onclick=()=>{miniOn=!miniOn;try{localStorage.setItem('rl2-mini',miniOn?'on':'off')}catch(e){}syncMini()};syncMini();
 $('pMiniRot').onclick=()=>{miniRot=!miniRot;try{localStorage.setItem('rl2-minirot',miniRot?'1':'0')}catch(e){}syncNavOpts()};setTimeout(syncNavOpts,0);$('wxChip').onclick=()=>cycleWeather();$('pWx').onclick=()=>cycleWeather();
 $('pNewDay').onclick=()=>{newDay();tracks.clear();pause(false);toast('New day: '+WXK[WX.kind].name+' · '+uDepth(WX.depth)+' off piste')};
@@ -714,9 +762,11 @@ function frame(now){
     scrapeF.frequency.setTargetAtTime(P.mode==='hockey'?900:1500,t,.1)}
   if(RACE&&(state==='ride'||state==='crash'))raceStep(dt);
   if(state==='ride'||state==='crash'){hud(dt);raceHud()}else if(state==='lift')hud(dt);
+  {const tkEl=$('trickKeys');if(tkEl){const sh=state==='ride'&&!P.onGround&&P.airT>.2&&mode==='fixed';if(tkEl._s!==sh){tkEl._s=sh;tkEl.classList.toggle('on',sh)}}}
   if(trickTimer>0){trickTimer-=dt;if(trickTimer<=0)$('trick').classList.remove('on')}
   if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').classList.remove('on')}
   if(state==='map')renderMap3D();else if(state==='garage')renderGarage(dt);else{renderer.setClearColor(0x000000,1);renderer.render(scene,camera)}
+  if(document.pointerLockElement&&!(state==='ride'||state==='lift'))try{document.exitPointerLock()}catch(e){}
   requestAnimationFrame(frame);
 }
 renderCh();syncOpts();

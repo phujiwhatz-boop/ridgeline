@@ -140,7 +140,7 @@ class FixedWorld{
     const mf=(id,s0,s1,w0,w1,A)=>{const pa=this.paths[id],a=Math.round(s0/pa.len*pa.n),b=Math.round(s1/pa.len*pa.n),x0=pa.xs[a],z0=pa.zs[a],x1=pa.xs[b],z1=pa.zs[b],L=Math.hypot(x1-x0,z1-z0),dx=(x1-x0)/L,dz=(z1-z0)/L;
       const wc=(w0+w1)/2;this.moguls.push({x:(x0+x1)/2-dz*wc,z:(z0+z1)/2+dx*wc,dx,dz,hl:L/2,hw:(w1-w0)/2,A,seed:id,run:id})};
     mf(10,520,880,-21,21,1.15);mf(8,430,760,-15,15,.95);mf(1,560,860,-13,3,1.05);
-    this.Hbase=(x,z)=>this.gridH(x,z);this.H=(x,z)=>this.gridH(x,z)+this.K(x,z);this.relief=(x,z)=>this.mog(x,z);
+    this.Hbase=(x,z)=>this.gridH(x,z);this.roofIdx=new Map();this.H=(x,z)=>{const g=this.gridH(x,z)+this.K(x,z);if(!this.roofIdx.size)return g;const r=this.roofH(x,z);return r>g?r:g};this.relief=(x,z)=>this.mog(x,z);
     for(const k of this.kickers)this.group.add(makeKickerMesh(k,this.H,this.Hbase));
     for(const m of this.moguls)this.group.add(makeMogulMesh(m,this));
     progress(.88);await sleep();
@@ -163,6 +163,15 @@ class FixedWorld{
           const cu=jj*RS+(h1-.5)*1.1,cw=kk*CS+off+(h2-.5)*1.2,r=1.45+h3*.5,du=(u-cu)*1.15,dw=(w-cw)*.85,d=Math.sqrt(du*du+dw*dw);
           if(d<r){const c=Math.cos(d/r*Math.PI/2);m=Math.max(m,(.65+.55*h3)*c*c)}}}
       s+=f.A*m*e}return s}
+  // rideable rooftops: pitched chalet roofs and flat station roofs are part of the ground
+  addRoof(o){o.ca=Math.cos(o.ry);o.sa=Math.sin(o.ry);o.hx=o.w/2+(o.ov||0);o.hz=o.d/2+(o.ovz||0);o.eave=o.y0+o.h;const R=Math.hypot(o.hx,o.hz);
+    for(let a=Math.floor((o.x-R)/32);a<=Math.floor((o.x+R)/32);a++)for(let b=Math.floor((o.z-R)/32);b<=Math.floor((o.z+R)/32);b++){const k=a*100003+b;let L=this.roofIdx.get(k);if(!L)this.roofIdx.set(k,L=[]);L.push(o)}
+    // keep trees off the roof
+    for(let x=-o.hx;x<=o.hx;x+=3)for(let z=-o.hz;z<=o.hz;z+=3)this.free[this.cell(o.x+x*o.ca+z*o.sa,o.z-x*o.sa+z*o.ca)]=1;return o}
+  roofH(x,z){const L=this.roofIdx.get(Math.floor(x/32)*100003+Math.floor(z/32));if(!L)return -1e9;let best=-1e9;
+    for(const o of L){const dx=x-o.x,dz=z-o.z,lx=o.ca*dx-o.sa*dz,lz=o.sa*dx+o.ca*dz;if(Math.abs(lx)>o.hx||Math.abs(lz)>o.hz)continue;
+      const y=o.flat?o.y0+o.h:o.y0+o.h+.25+.613*(o.w/2-Math.abs(lx));if(y>best)best=y}return best}
+  roofAt(x,z){const L=this.roofIdx.get(Math.floor(x/32)*100003+Math.floor(z/32));if(!L)return null;for(const o of L){const dx=x-o.x,dz=z-o.z,lx=o.ca*dx-o.sa*dz,lz=o.sa*dx+o.ca*dz;if(Math.abs(lx)<=o.hx&&Math.abs(lz)<=o.hz)return o}return null}
   inMoguls(x,z){return this.moguls.some(f=>{const rx=x-f.x,rz=z-f.z;return Math.abs(rx*f.dx+rz*f.dz)<f.hl&&Math.abs(-rx*f.dz+rz*f.dx)<f.hw})}
   groom(x,z){return this.inMoguls(x,z)?.3:this.gr[this.cell(x,z)]}
   runAt(x,z){const k=this.cell(x,z);return this.pd[k]<3?RUNI[this.pid[k]]:null}
@@ -257,14 +266,34 @@ class FixedWorld{
       [-1180,1790,12,9,5.5],[1290,1740,12,9,5.5],[-30,1215,16,11,6],[1060,1640,9,8,4.5],[40,-1020,10,8,5],
       [2620,2345,14,10,6],[2760,2390,12,9,5.5],[2880,2370,16,11,6.5],[2950,2320,10,8,5],[2820,2300,9,8,4.5],[2830,1120,14,10,6],
       [-2640,2330,13,10,6],[-2510,2340,11,9,5],[-2700,2275,9,8,4.5],[-2690,820,9,8,4.5],[2640,-300,10,8,5],[3120,-260,9,8,4.5]];
-    spots.forEach(([x,z,w,d,h],i)=>{const m=new THREE.Mesh(chaletGeo(w,d,h,walls[i%4]),vcSmooth);m.position.set(x,this.Hbase(x,z)-.2,z);m.rotation.y=(r()-.5)*.5+(i%2?Math.PI/2:0);m.castShadow=true;m.receiveShadow=true;G.add(m);this.buildings.push({x,z,r:Math.max(w,d)*.6})});
-    {const m=new THREE.Mesh(chaletGeo(13,10,6,C(0xffd400)),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6,emissive:0x5a4200}));m.position.set(SHOP.x,this.Hbase(SHOP.x,SHOP.z+12)-.2,SHOP.z+12);m.castShadow=true;m.receiveShadow=true;G.add(m);this.buildings.push({x:SHOP.x,z:SHOP.z+12,r:7.8});
+    spots.forEach(([x,z,w,d,h],i)=>{const m=new THREE.Mesh(chaletGeo(w,d,h,walls[i%4]),vcSmooth),y0=this.Hbase(x,z)-.2;m.position.set(x,y0,z);m.rotation.y=(r()-.5)*.5+(i%2?Math.PI/2:0);m.castShadow=true;m.receiveShadow=true;G.add(m);
+      const rf=this.addRoof({x,z,ry:m.rotation.y,w,d,h,y0,ov:.6,ovz:.6});this.buildings.push({x,z,r:Math.max(w,d)*.6,roof:rf})});
+    this.buildRampHuts(G,walls);
+    {const m=new THREE.Mesh(chaletGeo(13,10,6,C(0xffd400)),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6,emissive:0x5a4200}));const y0=this.Hbase(SHOP.x,SHOP.z+12)-.2;m.position.set(SHOP.x,y0,SHOP.z+12);m.castShadow=true;m.receiveShadow=true;G.add(m);this.buildings.push({x:SHOP.x,z:SHOP.z+12,r:7.8,roof:this.addRoof({x:SHOP.x,z:SHOP.z+12,ry:0,w:13,d:10,h:6,y0,ov:.6,ovz:.6})});
       const s=makeSign('Yelo Shak Tuning','none','Garage · press Enter');s.position.set(SHOP.x+9,this.Hbase(SHOP.x+9,SHOP.z+3),SHOP.z+3);s.rotation.y=Math.PI*1.1;s.scale.setScalar(1.5);G.add(s)}
     {const s=makeSign('Ridgeline Lodge','none','Village · lifts');s.position.set(-70,this.Hbase(-70,2318),2318);s.rotation.y=Math.PI*.9;s.scale.setScalar(1.6);G.add(s)}
     {const s=makeSign('Eastgate','none','Village · Glacier lifts');s.position.set(2760,this.Hbase(2760,2305),2305);s.rotation.y=Math.PI*.9;s.scale.setScalar(1.6);G.add(s)}
     {const s=makeSign('Cedar Hollow','none','Village · Cedar lifts');s.position.set(-2560,this.Hbase(-2560,2290),2290);s.rotation.y=Math.PI*.9;s.scale.setScalar(1.6);G.add(s)}
     {const s=makeSign('Midway Hut','none','Food · Summit Express');s.position.set(-50,this.Hbase(-50,1235),1235);s.rotation.y=Math.PI*.9;s.scale.setScalar(1.3);G.add(s)}
   }
+  buildRampHuts(G,walls){const r=rng(314),cands=[];
+    for(const run of RUNS){if(run.kind==='trail'||run.kind==='powder'||!(run.diff==='green'||run.diff==='blue'||run.diff==='park'))continue;const pa=this.paths[run.id],e=[pa.xs[pa.n],pa.zs[pa.n]];
+      if(!VILLAGES.some(v=>Math.hypot(e[0]-v.x,e[1]-v.z)<v.hw+260))continue;
+      for(const back of[170,300]){const i=Math.round(clamp(pa.n-back/(pa.len/pa.n),8,pa.n-8));cands.push({pa,i,run})}}
+    let made=0;const used=[];
+    for(const c of cands)for(const side of[-1,1]){if(made>=7)break;const {pa,i,run}=c,dx=pa.xs[i+3]-pa.xs[i-3],dz=pa.zs[i+3]-pa.zs[i-3],L=Math.hypot(dx,dz)||1,fx=dx/L,fz=dz/L;
+      const w=11,d=9,h=4.5,ox=run.w/2+20,x=pa.xs[i]-fz*side*ox,z=pa.zs[i]+fx*side*ox;
+      if(used.some(u=>Math.hypot(u[0]-x,u[1]-z)<120))continue;if(VILLAGES.some(v=>Math.abs(x-v.x)<v.hw+20&&Math.abs(z-v.z)<v.hd+20))continue;
+      // keep the hut and its ramp off every run, lift line and building
+      if(!inPoly(x,z,BOUNDARY)||[[0,0],[-fx*20,-fz*20],[-fx*40,-fz*40],[fx*8,fz*8]].some(([a,b])=>this.pd[this.cell(x+a,z+b)]<9))continue;
+      if(LIFTS.some(L=>{const lx=L.T.x-L.B.x,lz=L.T.z-L.B.z,l2=lx*lx+lz*lz,t=clamp(((x-L.B.x)*lx+(z-L.B.z)*lz)/l2,0,1);return Math.hypot(x-L.B.x-lx*t,z-L.B.z-lz*t)<40})||this.buildings.some(b=>Math.hypot(b.x-x,b.z-z)<30))continue;
+      // ridge across the fall line: local +x points downhill along the run
+      const ry=Math.atan2(-fz,fx),y0=this.Hbase(x,z)-.4,m=new THREE.Mesh(chaletGeo(w,d,h,walls[made%4]),vcSmooth);m.position.set(x,y0,z);m.rotation.y=ry;m.castShadow=true;m.receiveShadow=true;G.add(m);
+      const rf=this.addRoof({x,z,ry,w,d,h,y0,ov:.6,ovz:.6});this.buildings.push({x,z,r:Math.max(w,d)*.6,roof:rf});
+      const lx=x-fx*(w/2+.6),lz=z-fz*(w/2+.6),kh=Math.max(1.2,y0+h-.12-this.Hbase(lx,lz)),k={id:1000+made,park:-1,x:lx,z:lz,dx:fx,dz:fz,h:kh,len:Math.max(12,kh*3),hw:d/2,size:'Roof'};
+      this.kickers.push(k);G.add(makeKickerMesh(k,this.H,this.Hbase));for(let u=0;u<k.len;u+=3)for(let q=-k.hw;q<=k.hw;q+=3)this.free[this.cell(lx-fx*u-fz*q,lz-fz*u+fx*q)]=1;
+      used.push([x,z]);made++}
+    this.rampHuts=made;this.rampHutAt=used}
   buildLift(L){
     const G=this.group,B=L.B,T=L.T,dir=V3(T.x-B.x,0,T.z-B.z),len=dir.length();dir.normalize();const perp=V3(-dir.z,0,dir.x),yaw=Math.atan2(dir.x,dir.z);
     const type=L.type,surf=type==='tbar'||type==='carpet';
@@ -303,7 +332,8 @@ class FixedWorld{
     const n=Math.max(8,Math.round(len/(type==='gondola'?70:surf?22:38))),chairs=new THREE.InstancedMesh(geo,vcSmooth,n);chairs.frustumCulled=false;chairs.castShadow=true;G.add(chairs);
     let riders=null;if(!surf&&type!=='gondola'){const st=type==='chair6'?6:type==='chair4'?4:2;riders=[0,1,2].map(sd=>{const im=new THREE.InstancedMesh(riderGeoW(st,sd+L.id),vcSmooth,n);im.frustumCulled=false;im.castShadow=true;G.add(im);return im})}
     let own=null;if(!surf){own=new THREE.Mesh(geo,vcSmooth);own.visible=false;own.castShadow=true;G.add(own)}
-    for(const top of[false,true]){const p=top?T:B,m=new THREE.Mesh(stationGeo(top),vcSmooth);m.position.set(p.x,this.Hbase(p.x,p.z),p.z);m.rotation.y=yaw;const sc=surf?.45:type==='gondola'?1.3:type==='chair2'?.8:1;m.scale.set(sc,sc,sc);m.castShadow=true;m.receiveShadow=true;G.add(m)}
+    for(const top of[false,true]){const p=top?T:B,m=new THREE.Mesh(stationGeo(top),vcSmooth);m.position.set(p.x,this.Hbase(p.x,p.z),p.z);m.rotation.y=yaw;const sc=surf?.45:type==='gondola'?1.3:type==='chair2'?.8:1;m.scale.set(sc,sc,sc);m.castShadow=true;m.receiveShadow=true;G.add(m);
+      const rf=this.addRoof({x:p.x,z:p.z,ry:yaw,w:10.6*sc,d:9*sc,h:6.07*sc,y0:this.Hbase(p.x,p.z),flat:true});this.buildings.push({x:p.x,z:p.z,r:5.2*sc,roof:rf})}
     const label={gondola:'Gondola',chair6:'Six-seat chairlift',chair4:'Quad chairlift',chair2:'Double chairlift',tbar:'T-bar'}[type];
     const s=makeSign(L.name,'none',(L.both?'Gondola to '+L.link:label)+' · press Enter');const sx=B.x+perp.x*9+dir.x*12,sz=B.z+perp.z*9+dir.z*12;s.position.set(sx,this.Hbase(sx,sz),sz);s.rotation.y=yaw+Math.PI+.4;G.add(s);
     if(L.both){const s2=makeSign(L.name,'none','Gondola to Ridgeline Village · press Enter');const tx=T.x+perp.x*9-dir.x*12,tz=T.z+perp.z*9-dir.z*12;s2.position.set(tx,this.Hbase(tx,tz),tz);s2.rotation.y=yaw+.4;G.add(s2)}

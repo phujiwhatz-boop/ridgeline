@@ -35,7 +35,10 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .mfriend{position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;border:2.5px solid #fff;color:#fff;font:800 12px Barlow,sans-serif;display:grid;place-items:center;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.4)}
 .setPanel h4{margin:14px 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#6b7686}.setPanel .opts{justify-content:flex-start}
 .musicRow{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px;color:#4a5462;margin:2px 0 8px}.musicRow input{vertical-align:middle;width:120px}
-#vcHud{position:absolute;left:16px;top:84px;z-index:4;background:rgba(20,30,45,.66);color:#fff;padding:6px 12px;border-radius:12px;font:700 14px Barlow,sans-serif;pointer-events:none}#vcHud.live{background:#ff5a1f}.vcIco{font-size:13px}
+#trickKeys{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);max-width:92vw;text-align:center;white-space:normal!important;background:rgba(20,30,45,.55);color:#fff;padding:6px 14px;border-radius:12px;font:700 14px Barlow,sans-serif;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}#trickKeys.on{opacity:.92}
+.keys #trickHelp{display:contents}
+#bindList{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:4px 18px;margin-bottom:8px}.bindRow{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;border-bottom:1px solid #eef1f5;padding:2px 0}.bindRow .chip{min-width:96px}.bindRow .chip.on{background:#ff5a1f;color:#fff}
+#vcHud{position:absolute;left:16px;top:112px;z-index:4;background:rgba(20,30,45,.66);color:#fff;padding:6px 12px;border-radius:12px;font:700 14px Barlow,sans-serif;pointer-events:none}#vcHud.live{background:#ff5a1f}.vcIco{font-size:13px}
 #mpTags{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:3}.mptag{position:absolute;left:0;top:0;display:none;padding:3px 9px;border-radius:10px;background:rgba(20,30,45,.72);color:#fff;font:700 14px "Barlow Condensed",sans-serif;white-space:nowrap}
 #mpHud{position:absolute;top:74px;left:16px;padding:5px 12px;border-radius:12px;font-weight:700;font-size:14px}
 #mpCount{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:800 120px "Barlow Condensed",sans-serif;color:#fff;text-shadow:0 6px 30px rgba(0,0,0,.45)}
@@ -80,7 +83,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
 @media (max-width:700px){#mini{width:104px;height:104px}#trick{font-size:38px}#keysHint{display:none}}
 </style>
-<div id="mpTags"></div><div id="vcHud" hidden></div>
+<div id="mpTags"></div><div id="vcHud" hidden></div><div id="trickKeys"></div>
 <div id="hud" hidden>
   <div id="zone" class="glass"></div>
   <div id="miniBox"><canvas id="mini" width="300" height="300"></canvas><div id="scoreBox"><div id="score">0</div><span>score</span></div><div id="wxHud" class="glass"></div></div>
@@ -164,7 +167,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
     <h1>Ridge<i>line</i></h1>
     <p class="lede">A ski bike game. Carve, drift, manual and flip your way down five peaks, then ride the lifts back up.</p>
     <p id="forecast"></p>
-    <p id="ver" style="position:absolute;right:18px;bottom:12px;margin:0;font-size:12px;color:#8a94a2;font-weight:700">v9.1</p>
+    <p id="ver" style="position:absolute;right:18px;bottom:12px;margin:0;font-size:12px;color:#8a94a2;font-weight:700">v9.4</p>
     <div id="loading"><div id="loadBar"></div></div>
     <div class="modes">
       <button class="mode" id="goFixed" disabled><span class="ic" style="background:#2d6fd6">▲</span><span><b>Ridgeline Resort</b><small>Five peaks, a backside basin and three villages: 53 runs with powder bowls, four parks, tree trails, 23 lifts and eight races.</small></span></button>
@@ -218,7 +221,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
 <section class="scr" id="settings" hidden>
   <div class="panel setPanel"><h2>Settings</h2>
     <h4>View</h4>
-    <div class="opts"><button class="chip" id="pCam">Camera: <em>First person</em></button><button class="chip" id="pQ">Graphics: <em>High</em></button><button class="chip" id="pMouse">Mouse look: On</button><button class="chip" id="pMiniOn">Minimap: Shown</button><button class="chip" id="pMiniRot">Minimap: North up</button><button class="chip" id="pUnits">Units: Metric</button></div>
+    <div class="opts"><button class="chip" id="pCam">Camera: <em>First person</em></button><button class="chip" id="pQ">Graphics: <em>High</em></button><button class="chip" id="pMouse">Mouse look: On</button><button class="chip" id="pCamReset">Reset chase camera</button><button class="chip" id="pMiniOn">Minimap: Shown</button><button class="chip" id="pMiniRot">Minimap: North up</button><button class="chip" id="pUnits">Units: Metric</button></div>
     <h4>Navigation</h4>
     <div class="opts"><button class="chip" id="pBeacons">Friend beacons: On</button><button class="chip" id="pLiftTags">Lift labels: On</button><button class="chip" id="pWpOn">Waypoints: On</button></div>
     <h4>Multiplayer</h4>
@@ -228,11 +231,14 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
     <h4>Music</h4>
     <div class="opts"><button class="chip" id="pMusic">Music: On</button><button class="chip" id="pNext">Next song (N)</button><button class="chip" id="pSfx">Sound effects: On</button></div>
     <div class="musicRow"><span id="pNow"></span><label>Volume <input type="range" id="pVol" min="0" max="100" value="55"></label></div>
+    <h4>Keys</h4>
+    <p class="lede" style="font-size:13px;margin:0 0 6px">Click an action, then press the key you want. Esc always pauses.</p>
+    <div id="bindList"></div><div class="opts"><button class="chip" id="bindReset">Reset keys to default</button></div>
     <button class="btn" id="setBack">Back</button>
   </div>
 </section>
 <section class="scr" id="help" hidden>
-  <div class="panel"><h2>Controls</h2>
+  <div class="panel"><h2>Controls</h2><p class="lede" style="font-size:13px;margin:-4px 0 6px">These are the default keys. You can change them in Settings → Keys.</p>
     <div class="keys">
       <h4>On the snow</h4>
       <div><span><kbd>A</kbd> <kbd>D</kbd></span><span>Lean and carve. Hold the lean, then switch sides for a carve boost</span></div>
@@ -244,13 +250,13 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
       <h4>In the air</h4>
       <div><span><kbd>W</kbd> / <kbd>S</kbd></span><span>Front flip / backflip</span></div>
       <div><span><kbd>A</kbd> <kbd>D</kbd></span><span>Spin. Flip + spin is a misty or a cork</span></div>
-      <div><span><kbd>Q</kbd> <kbd>E</kbd></span><span>Whip. Straighten out before you land</span></div>
       <div><span>Hold <kbd>F</kbd></span><span>Land straight into a manual to keep the combo</span></div>
+      <div id="trickHelp"></div>
       <h4>Everything else</h4>
       <div><span><kbd>Enter</kbd></span><span>Ride a lift (at the bottom station) or open the garage at the village's Yelo Shak Tuning</span></div>
       <div><span><kbd>M</kbd></span><span>Trail map, teleports and challenges</span></div>
       <div><span><kbd>C</kbd></span><span>First person or chase camera</span></div>
-      <div><span><kbd>R</kbd></span><span>Back up to a safe spot, or restart a race</span></div><div><span><kbd>V</kbd></span><span>Hold to talk in voice chat (multiplayer)</span></div><div><span><kbd>T</kbd></span><span>Chat with friends in multiplayer</span></div><div><span><kbd>Z</kbd></span><span>Hold to rewind (up to 20 seconds, not in races)</span></div><div><span><kbd>N</kbd></span><span>Next song</span></div><div><span><kbd>Backspace</kbd></span><span>Quit the race you are in (or use the pause menu)</span></div>
+      <div><span><kbd>R</kbd></span><span>Back up to a safe spot, or restart a race</span></div><div><span><kbd>V</kbd></span><span>Hold to talk in voice chat (multiplayer)</span></div><div><span><kbd>T</kbd></span><span>Chat with friends in multiplayer</span></div><div><span>Drag mouse</span><span>Chase camera: drag to move it around and up or down, scroll to zoom (it stays where you put it)</span></div><div><span><kbd>Z</kbd></span><span>Hold to rewind (up to 20 seconds, not in races)</span></div><div><span><kbd>N</kbd></span><span>Next song</span></div><div><span><kbd>Backspace</kbd></span><span>Quit the race you are in (or use the pause menu)</span></div>
     </div>
     <div style="margin-top:16px"><button class="btn" id="helpClose">Got it</button></div>
   </div>
@@ -307,21 +313,21 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
 </style>
 <div id="touch"><div><button data-k="left">◀</button><button data-k="right">▶</button></div><div><button data-k="drift">Drift</button><button data-k="manual">Manual</button><button data-k="brake">Stop</button><button data-k="tuck">Push</button><button data-k="jump">Jump</button></div></div>
 
-<script src="lib/three.min.js?v=9.1"></script>
-<script src="core.js?v=9.1"></script>
-<script src="weather.js?v=9.1"></script>
-<script src="models.js?v=9.1"></script>
-<script src="bike.js?v=9.1"></script>
-<script src="world_fixed.js?v=9.1"></script>
-<script src="world.js?v=9.1"></script>
-<script src="map3d.js?v=9.1"></script>
-<script src="garage.js?v=9.1"></script>
-<script src="races.js?v=9.1"></script>
-<script src="game.js?v=9.1"></script>
-<script src="lib/peerjs.min.js?v=9.1"></script>
-<script src="animals.js?v=9.1"></script>
-<script src="nav.js?v=9.1"></script>
-<script src="mp.js?v=9.1"></script>
-<script src="music.js?v=9.1"></script>
+<script src="lib/three.min.js?v=9.4"></script>
+<script src="core.js?v=9.4"></script>
+<script src="weather.js?v=9.4"></script>
+<script src="models.js?v=9.4"></script>
+<script src="bike.js?v=9.4"></script>
+<script src="world_fixed.js?v=9.4"></script>
+<script src="world.js?v=9.4"></script>
+<script src="map3d.js?v=9.4"></script>
+<script src="garage.js?v=9.4"></script>
+<script src="races.js?v=9.4"></script>
+<script src="game.js?v=9.4"></script>
+<script src="lib/peerjs.min.js?v=9.4"></script>
+<script src="animals.js?v=9.4"></script>
+<script src="nav.js?v=9.4"></script>
+<script src="mp.js?v=9.4"></script>
+<script src="music.js?v=9.4"></script>
 </body>
 </html>

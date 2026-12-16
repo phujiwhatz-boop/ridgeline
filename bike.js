@@ -83,13 +83,14 @@ function statBars(){const s=bikeStats();if(s.kind!=='bike'){s.absorb={scoot:.3,s
 // ---------- skier pose: facing forward, knees and ankles flexed, poles back ----------
 function poseSki(B,c){
   B.frameG.position.copy(B.BAR).negate();B.frameG.position.y+=c.frameY||0;B.whipG.rotation.set(0,0,0);B.frameG.rotation.set(c.framePitch||0,0,0);
-  if(c.whip)B.whipG.rotation.y=c.whip*.9; // daffy-style tail kick
-  const ln=c.lean||0;for(const g of B.skiPair){g.rotation.set(0,(c.steer||0)*-.25,-ln*.55)}
+  const tk=c.tk||{},dfy=tk.daffy||0,irn=tk.iron||0,egl=tk.eagle||0,mut=tk.mute||0;
+  const ln=c.lean||0,soff=i=>{const s=i?1:-1;return _v[18].set(s*.36*egl,.06*dfy,(i?.38:-.38)*dfy)};
+  B.skiPair.forEach((g,i)=>{const s=i?1:-1,o=soff(i);g.position.set(s*.12+o.x,.02+o.y,-.05+o.z);g.rotation.set((i?-.55:.6)*dfy,(c.steer||0)*-.25+s*.55*irn-s*.35*egl,-ln*.55+s*.25*irn)});
   B.deck.position.x=ln*.06;
   B.inner.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(B.inner.matrixWorld).invert();B.deck.updateMatrixWorld(true);const toB=v=>v.applyMatrix4(B.deck.matrixWorld).applyMatrix4(inv);
-  const fL=toB(_v[2].copy(B.pegs[0])),fR=toB(_v[3].copy(B.pegs[1])),mid=_v[6].copy(fL).add(fR).multiplyScalar(.5);
-  const R=B.R,cr=c.crouch||0,ab=c.absorb||0;
-  const hips=_v[7].set(mid.x+ln*.18,mid.y+.86-cr*.32-ab,mid.z+.12+cr*.05);
+  const fL=toB(_v[2].copy(B.pegs[0]).add(soff(0))),fR=toB(_v[3].copy(B.pegs[1]).add(soff(1))),mid=_v[6].copy(fL).add(fR).multiplyScalar(.5);
+  const R=B.R,cr=Math.min(1,(c.crouch||0)+.5*mut+.3*irn+.15*dfy),ab=c.absorb||0;
+  const hips=_v[7].set(mid.x*.5+ln*.18,mid.y+.86-cr*.32-ab,mid.z+.12+cr*.05);
   const sh=_v[8].copy(hips).add(V3(ln*.05,.48-cr*.1,-.17-cr*.12));
   R.hips.position.copy(hips);setSeg(R.torso,hips,sh,.15);R.chest.position.copy(sh).lerp(hips,.18);R.chest.rotation.set(-.3-cr*.2,0,0);
   const head=_v[9].copy(sh).add(V3(0,.19,-.06));setSeg(R.neck,sh,head,.055);R.head.position.copy(head);R.head.rotation.set(.12,0,0);
@@ -100,30 +101,42 @@ function poseSki(B,c){
     // poles: double-pole plant when pushing with W, tucked under the arms in a fast tuck, otherwise held ready
     const pp=c.push||0,sw=Math.sin(pp*Math.PI),tuck=!pp&&cr>.45;
     const shp=_v[13].copy(sh).add(V3(s*.19,-.03,0)),hand=_v[14].copy(shp).add(pp?V3(s*.16,-.22-.22*sw,-.55+.72*pp):tuck?V3(s*.12,-.3,-.38):V3(s*.14,-.36+cr*.12,-.3));
+    if(mut&&s<0)hand.lerp(_v[17].copy(f).add(V3(.03,.13,-.26)),mut);if(egl)hand.lerp(_v[17].copy(shp).add(V3(s*.55,.12,.05)),egl);
+    if(c.crash)hand.lerp(_v[18].copy(shp).add(V3(s*.62,.05,.15)),c.crash);
     const elb=ik(shp,hand,.3,.3,V3(s,-.3,.2),_v[15]);hd.position.copy(hand);
     if(B.fp){ua.visible=el.visible=false;const st=_v[13].copy(elb).sub(hand).normalize().multiplyScalar(.2).add(hand);setSeg(fa,st,hand,.045)}
     else{setSeg(ua,shp,elb,.055);setSeg(fa,elb,hand,.045);el.position.copy(elb)}
     if(B.poles){const [p,bk]=B.poles[pi],tip=_v[16].copy(hand).add(pp?V3(s*.1,-1.0-.12*sw,.25+.5*pp):tuck?V3(s*.05,-.22,1.05):V3(s*.08,-1.08,.42));setSeg(p,hand,tip,.012);bk.position.copy(tip).lerp(hand,.08)}
   }
 }
+// a pushing foot: plants beside the vehicle and sweeps back, then lifts and swings forward again
+function pushFoot(p,x,z0,z1,gy,out){if(p<.55){const u=p/.55;return out.set(x,gy+.05,z0+(z1-z0)*u)}const u=(p-.55)/.45;return out.set(x,gy+.05+.2*Math.sin(u*Math.PI),z1+(z0-z1)*u)}
 // ---------- snowskate pose: sideways stance, knees bent toward the toe edge, arms out ----------
 function poseSkate(B,c){
   B.frameG.position.copy(B.BAR).negate();B.frameG.position.y+=c.frameY||0;B.whipG.rotation.set(0,0,0);B.frameG.rotation.set(c.framePitch||0,0,0);
-  if(c.whip)B.whipG.rotation.y=c.whip*(B.kind==='board'?1.1:Math.PI); // shove-it (snowskate) or shifty (snowboard)
-  B.deck.rotation.set(0,0,-(c.lean||0)*.28);
+  const tk=c.tk||{},grab=Math.max(tk.indy||0,tk.melon||0,tk.method||0),mth=tk.method||0;
+  B.whipG.rotation.y=(tk.shifty||0)*1.1;
+  B.deck.position.set(0,0,0);B.deck.rotation.set(0,0,-(c.lean||0)*.28-mth*.45);
   B.inner.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(B.inner.matrixWorld).invert();
   B.deck.updateMatrixWorld(true);const toB=v=>v.applyMatrix4(B.deck.matrixWorld).applyMatrix4(inv);
   const fF=toB(_v[2].copy(B.pegs[0])),fR=toB(_v[3].copy(B.pegs[1])),mid=_v[6].copy(fF).add(fR).multiplyScalar(.5);
-  const R=B.R,cr=c.crouch||0,ab=c.absorb||0;
+  const gToe=toB(_v[16].set(.13,.09,-.04)),gHeel=toB(_v[17].set(-.13,.09,-.1)),gy=toB(_v[18].set(0,0,0)).y;
+  const R=B.R,cr=Math.min(1,(c.crouch||0)+grab*.75),ab=c.absorb||0;
+  // snowskate flips: the board spins under your feet, your feet lift off it
+  const kf=(tk.kickflip||0)-(tk.heelflip||0)+(tk.varial||0),sv=(tk.shove||0)+(tk.varial||0)/2,fl=kf||sv?Math.sin(Math.min(1,Math.abs(kf||sv*2)/TAU)*Math.PI):0;
+  if(kf||sv){B.deck.rotation.set(0,sv,kf);B.deck.position.y=.1*fl}
   const hips=_v[7].set(mid.x+.06+(c.lean||0)*.1,mid.y+.78-cr*.32-ab,mid.z+.02);
   const sh=_v[8].copy(hips).add(V3(.08+(c.lean||0)*.06,.5-cr*.08,-.04));
   R.hips.position.copy(hips);setSeg(R.torso,hips,sh,.15);R.chest.position.copy(sh).lerp(hips,.18);R.chest.rotation.set(0,Math.PI/2,.1);
   const head=_v[9].copy(sh).add(V3(0,.2,-.04));setSeg(R.neck,sh,head,.055);R.head.position.copy(head);R.head.rotation.set(-.05,0,0);
   for(const [s,f,th,shn,kn,bt,ua,fa,el,hd] of[[-1,fF,R.thighL,R.shinL,R.kneeL,R.bootL,R.uaL,R.faL,R.elL,R.hL],[1,fR,R.thighR,R.shinR,R.kneeR,R.bootR,R.uaR,R.faR,R.elR,R.hR]]){
-    const hip=_v[10].copy(hips).add(V3(0,0,s*.1)),foot=_v[11].copy(f).add(V3(0,.07,0));
+    const hip=_v[10].copy(hips).add(V3(0,0,s*.1)),foot=_v[11].copy(f).add(V3(0,.07+fl*.32,0));
+    if(s>0&&c.push)pushFoot(c.push,fR.x+.3,-.12,.55,gy,foot);
     const knee=ik(hip,foot,.46,.46,V3(.7,.1,s*.2),_v[12]);setSeg(th,hip,knee,.075);setSeg(shn,knee,foot,.06);kn.position.copy(knee);
-    bt.position.copy(f).add(V3(0,.04,0));bt.rotation.set(0,Math.PI/2*.85,0);
+    bt.position.copy(foot).add(V3(0,-.03,0));bt.rotation.set(0,Math.PI/2*.85,0);
     const shp=_v[13].copy(sh).add(V3(0,-.03,s*.19)),hand=_v[14].copy(shp).add(V3(.12-(c.lean||0)*.15,-.42+cr*.1,s*.32));
+    if(s>0&&(tk.indy||0))hand.lerp(gToe,tk.indy);if(s<0&&(tk.melon||mth))hand.lerp(gHeel,Math.max(tk.melon||0,mth));
+    if(c.crash)hand.lerp(_v[18].copy(shp).add(V3(s*.62,.05,.15)),c.crash);
     const elb=ik(shp,hand,.3,.3,V3(0,-.2,s),_v[15]);hd.position.copy(hand);
     if(B.fp){ua.visible=el.visible=false;const st=_v[13].copy(elb).sub(hand).normalize().multiplyScalar(.2).add(hand);setSeg(fa,st,hand,.045)}
     else{setSeg(ua,shp,elb,.055);setSeg(fa,elb,hand,.045);el.position.copy(elb)}
@@ -279,6 +292,8 @@ function poseBike(B,c){
   B.whipG.rotation.set(0,0,0);B.frameG.rotation.set(c.framePitch||0,0,0);
   // whip: bike swings its tail out around the bars and lays over, rider stays facing downhill
   if(c.whip){B.whipG.rotation.y=-c.whip*.85;B.whipG.rotation.z=c.whip*.75}
+  const tk=c.tk||{},sup=tk.superman||0,cc=tk.cancan||0,nh=tk.nohander||0,tw=tk.tailwhip||0,bs=tk.barspin||0;
+  if(B.bars)B.bars.rotation.y=0;
   // steering rotates around the head tube axis
   const ax=V3(0,1,0);B.steerG.quaternion.setFromUnitVectors(UP,B.headAxis||V3(0,.96-.8,-.38+.45).normalize());B.steerG.rotateOnAxis(ax,c.steer);
   B.lowersG.position.set(0,sagF,0);
@@ -288,22 +303,27 @@ function poseBike(B,c){
   // rider: feet on pegs, hands on grips (both follow bike incl. whip), hips absorb, torso leans forward
   B.inner.updateMatrixWorld(true);
   const inv=new THREE.Matrix4().copy(B.inner.matrixWorld).invert(),toBody=v=>v.applyMatrix4(B.frameG.matrixWorld).applyMatrix4(inv);
-  const fL=toBody(_v[2].copy(B.pegs[0])),fR=toBody(_v[3].copy(B.pegs[1]));
+  const fL=toBody(_v[2].copy(B.pegs[0])),fR=toBody(_v[3].copy(B.pegs[1])),gy=toBody(_v[16].set(0,0,0)).y;
   B.bars.updateMatrixWorld(true);const gL=_v[4].copy(B.grips[0]).applyMatrix4(B.bars.matrixWorld).applyMatrix4(inv),gR=_v[5].copy(B.grips[1]).applyMatrix4(B.bars.matrixWorld).applyMatrix4(inv);
   const midF=_v[6].copy(fL).add(fR).multiplyScalar(.5);
   const hipH=(B.hipH||.78)-c.crouch*.3-c.absorb;
   const hips=_v[7].set(midF.x*.3,midF.y+hipH,midF.z+.12+c.crouch*.06);
-  const lean=(B.kind==='scoot'?.3:.55)+c.crouch*.25,sh=_v[8].copy(hips).add(V3(c.lean*.08,Math.cos(lean)*.5,-Math.sin(lean)*.5));
+  const lean=(B.kind==='scoot'?.3:.55)+c.crouch*.25+sup*.7,sh=_v[8].copy(hips).add(V3(c.lean*.08,Math.cos(lean)*.5,-Math.sin(lean)*.5));
   const R=B.R;
   R.hips.position.copy(hips);setSeg(R.torso,hips,sh,.15);R.chest.position.copy(sh).lerp(hips,.18);R.chest.rotation.set(-lean*.6,0,0);
   const head=_v[9].copy(sh).add(V3(0,.2,-.08));setSeg(R.neck,sh,head,.055);R.head.position.copy(head);R.head.rotation.set(-.1,0,0);
   for(const [s,f,g,th,shn,kn,bt,ua,fa,el,hd] of[[-1,fL,gL,R.thighL,R.shinL,R.kneeL,R.bootL,R.uaL,R.faL,R.elL,R.hL],[1,fR,gR,R.thighR,R.shinR,R.kneeR,R.bootR,R.uaR,R.faR,R.elR,R.hR]]){
-    const hip=_v[10].copy(hips).add(V3(s*.1,0,0)),foot=_v[11].copy(f).add(V3(0,.07,0));
+    const hip=_v[10].copy(hips).add(V3(s*.1,0,0)),foot=_v[11].copy(f).add(V3(0,.07+(tw?.3*Math.sin(tw/2):0),0));
+    if(c.push){if(B.kind==='scoot'?s>0:s===(c.pushSide||1))pushFoot(c.push,f.x+s*.2,f.z-.25,f.z+.45,gy,foot)}
+    if(sup)foot.lerp(_v[17].copy(hips).add(V3(s*.12,-.02,.85)),sup);if(cc&&s<0)foot.lerp(_v[17].copy(hips).add(V3(.4,-.38,-.32)),cc);
     const knee=ik(hip,foot,.46,.46,V3(s*.35,.2,-1),_v[12]);setSeg(th,hip,knee,.075);setSeg(shn,knee,foot,.06);kn.position.copy(knee);
-    bt.position.copy(f).add(V3(0,.04,.02));bt.rotation.copy(B.frameG.rotation);
+    bt.position.copy(foot).add(V3(0,-.03,.02));bt.rotation.copy(B.frameG.rotation);
     const shp=_v[13].copy(sh).add(V3(s*.19,-.03,.02)),hand=_v[14].copy(g);
+    if(bs)hand.add(_v[18].set(s*.1,.12,.05));if(nh)hand.lerp(_v[18].copy(shp).add(V3(s*.6,.2,.1)),nh);
+    if(c.crash)hand.lerp(_v[18].copy(shp).add(V3(s*.62,.05,.15)),c.crash);
     const elb=ik(shp,hand,.3,.3,V3(s*1,-.3,.35),_v[15]);hd.position.copy(hand);
     if(B.fp){ua.visible=el.visible=false;const st=_v[13].copy(elb).sub(hand).normalize().multiplyScalar(.2).add(hand);setSeg(fa,st,hand,.045)}
     else{setSeg(ua,shp,elb,.055);setSeg(fa,elb,hand,.045);el.position.copy(elb)}
   }
+  if(bs&&B.bars)B.bars.rotation.y=bs;if(tw)B.whipG.rotation.y=tw;
 }
