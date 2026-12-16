@@ -33,7 +33,7 @@ const BOUNDARY=[[-1501,636],[-1497,605],[-250,-1557],[-158,-1674],[-102,-1711],[
 function treeline(x){return 2000}
 function areaOf(x,z){if(Math.hypot(x-690,z+640)<320)return'Lodge';if(z<-900&&x>-450)return'The Backside';if(x<-450)return'West Side';if(x>950)return'Koala Ridge';if(z>650)return'Lower Mountain';return'Mt. Reba'}
 const MOUNTAINS=[{name:'Mt. Reba',x:10,z:-30},{name:'The Backside',x:250,z:-1150},{name:'Koala Ridge',x:1170,z:-350},{name:'West Side',x:-900,z:150},{name:'Lower Mountain',x:600,z:1100}];
-const RES={id:'bearvalley',name:'Bear Valley',mainVillage:'Bear Valley Lodge',
+const RES={id:'bearvalley',name:'Bear Valley',treeScale:2,treeTall:1.25,mainVillage:'Bear Valley Lodge',
   blurb:'The real Bear Valley, California: OpenStreetMap runs and lifts on real elevation, from Mt. Reba down to the Backside.',
   spawn:{run:9,i:6},home:{x:690,z:-640},map:{dist:4600,target:[0,1106,100]},
   titleCam(a){const cx=690+Math.sin(a)*900,cz=600+Math.cos(a)*250;return{pos:[cx,null,cz],min:1267,look:[100,1067,-300]}},
