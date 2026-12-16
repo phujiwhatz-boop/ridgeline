@@ -3,7 +3,7 @@
 // The game camera acts as the rider's body: it sits at the eye, faces the way you ride and keeps the horizon level.
 // The headset camera hangs off it, so you can look around freely while the bike carries you.
 const VR=(()=>{
-  const cam=new THREE.PerspectiveCamera(72,1,.05,7000);
+  const cam=new THREE.PerspectiveCamera(72,1,.05,3000);
   // base cancels out where your real head is, so 'recenter' puts your eyes exactly at the rider's eyes
   const base=new THREE.Group();camera.add(base);base.add(cam);let needCenter=false;
   function recenter(){const e=new THREE.Euler().setFromQuaternion(cam.quaternion,'YXZ'),y=e.y;base.rotation.set(0,-y,0);base.position.copy(cam.position).applyAxisAngle(new THREE.Vector3(0,1,0),-y).negate();base.updateMatrix()}
@@ -235,6 +235,7 @@ const VR=(()=>{
   const pinch={left:false,right:false};let handsMode=false,upT=0;
   function hands(){const o={L:null,R:null};if(!session)return o;for(const s of session.inputSources){if(!s.hand)continue;if(s.handedness==='left')o.L=s;else if(s.handedness==='right')o.R=s}return o}
   function handsInput(dt,xrf,Hd){if(!handsMode){handsMode=true;introT=12;hudKey=''}
+    fingerPinch(xrf,Hd);const pl=pinch.left||fp.left,pr=pinch.right||fp.right;
     const inMenu=!(state==='ride'||state==='lift'||state==='crash');
     if(inMenu){for(const k of VK)keys[k]=false;AX.steer=0;if(!menuOn||menuState!==state){menuState=state;openMenu()}
       // show where your hand points and light up that item (on Quest you point; on Vision Pro you look)
@@ -244,17 +245,29 @@ const VR=(()=>{
       return}
     if(menuOn)closeMenu();
     // aiming at the menu button on the display
-    {const src=Hd.R||Hd.L;laser.visible=false;if(xrf&&src&&src.targetRaySpace&&!pinch.left&&!pinch.right){const pose=xrf.getPose(src.targetRaySpace,renderer.xr.getReferenceSpace());if(pose){const h=rayHit(pose,HUD.m,.78,.274,1024,360);if(h&&h.px>1024-210&&h.py>280)showLaser(pose,HUD.m)}}}
-    const both=pinch.left&&pinch.right;
+    {const src=Hd.R||Hd.L;laser.visible=false;if(xrf&&src&&src.targetRaySpace&&!pl&&!pr){const pose=xrf.getPose(src.targetRaySpace,renderer.xr.getReferenceSpace());if(pose){const h=rayHit(pose,HUD.m,.78,.274,1024,360);if(h&&h.px>1024-210&&h.py>280)showLaser(pose,HUD.m)}}}
+    const both=pl&&pr;
     // hands raised above your head for a moment also opens the menu
     if(xrf){const rs=renderer.xr.getReferenceSpace(),l=handPos(Hd.L,xrf,rs),r=handPos(Hd.R,xrf,rs);base.updateMatrix();const head=cam.position.clone().applyMatrix4(base.matrix);
       if(l&&r&&l.y>head.y+.12&&r.y>head.y+.12){upT+=dt;if(upT>.7){upT=0;if(state==='ride'||state==='lift')pause(true);return}}else upT=0}
     if(state==='lift'){for(const k of VK)keys[k]=false;AX.steer=0;if(edge('hb',both))liftS=1e9;return}
     edge('hb',both);
     let st=0;if(canBars()){const b=barSteer(Hd,xrf);if(b!=null)st=b}else{const b=bodySteer(dt,Hd,xrf);if(b!=null)st=b}AX.steer=st;
-    keys.tuck=pinch.right&&!pinch.left;keys.brake=pinch.left&&!pinch.right;keys.jump=both;keys.drift=false;keys.whipL=keys.whipR=false;keys.manual=false;keys.rewind=false;
+    keys.tuck=pr&&!pl;keys.brake=pl&&!pr;keys.jump=both;keys.drift=false;keys.whipL=keys.whipR=false;keys.manual=false;keys.rewind=false;
     if(both&&state==='ride'&&P.v.length()<2){const Lf=nearLift();if(Lf){keys.jump=false;rideLift(Lf)}}
     gestures(dt,Hd,xrf);if(gest.manual)keys.manual=true;if(gest.pole>0){gest.pole-=dt;if(P.v.length()<7)keys.tuck=true}}
+  // pinch read straight from the finger joints (thumb tip to index tip), for headsets whose pinch events don't say which hand
+  const fp={left:false,right:false},fpPrev={left:false,right:false};let lastAct=0;
+  function fingerPinch(xrf,Hd){if(!xrf||!xrf.getJointPose)return;const rs=renderer.xr.getReferenceSpace();
+    for(const[side,src]of[['left',Hd.L],['right',Hd.R]]){if(!src||!src.hand){fp[side]=false;continue}const a=src.hand.get('thumb-tip'),b=src.hand.get('index-finger-tip');if(!a||!b)continue;
+      const pa=xrf.getJointPose(a,rs),pb=xrf.getJointPose(b,rs);if(!pa||!pb)continue;const d=Math.hypot(pa.transform.position.x-pb.transform.position.x,pa.transform.position.y-pb.transform.position.y,pa.transform.position.z-pb.transform.position.z);
+      fp[side]=fp[side]?d<.035:d<.02;
+      // a fresh pinch presses whatever that hand is pointing at (menu item, map spot, the menu button)
+      if(fp[side]&&!fpPrev[side]&&src.targetRaySpace){const pose=xrf.getPose(src.targetRaySpace,rs);if(pose)press(pose)}fpPrev[side]=fp[side]}}
+  function press(pose){const now=performance.now();if(now-lastAct<350)return false;
+    if(mapOn){const h=rayHit(pose,MAP.m,1.2,1.2,1024,1024);if(h){lastAct=now;goTo(fromM(h.px,h.py));return true}return false}
+    if(menuOn){const h=rayHit(pose,MENU.m,1.02,1,1024,1000);if(h){const i=itemRects.findIndex(([a,b])=>h.py>=a&&h.py<=b);if(i>=0&&items[i]){lastAct=now;sel=i;drawMenu();items[i].f();return true}}return false}
+    const h=rayHit(pose,HUD.m,.78,.274,1024,360);if(h&&h.px>1024-210&&h.py>280&&(state==='ride'||state==='lift')){lastAct=now;pause(true);return true}return false}
   // a pinch or trigger while looking/pointing at a panel presses what's there
   const rq2=new THREE.Quaternion(),rd2=new THREE.Vector3(),ro2=new THREE.Vector3(),pn2=new THREE.Vector3(),tq2=new THREE.Quaternion();
   function rayHit(pose,mesh,pw,ph,cw,ch){if(!mesh.visible)return null;base.updateMatrix();const t=pose.transform;ro2.set(t.position.x,t.position.y,t.position.z).applyMatrix4(base.matrix);
@@ -264,15 +277,15 @@ const VR=(()=>{
   function showLaser(pose,mesh){const t=pose.transform;ro2.set(t.position.x,t.position.y,t.position.z).applyMatrix4(base.matrix);rq2.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w).premultiply(base.quaternion);rd2.set(0,0,-1).applyQuaternion(rq2);
     pn2.set(0,0,1).applyQuaternion(mesh.quaternion);const den=rd2.dot(pn2),k=Math.abs(den)<1e-4?1:mesh.position.clone().sub(ro2).dot(pn2)/den,a=laserG.attributes.position;a.setXYZ(0,ro2.x,ro2.y,ro2.z);a.setXYZ(1,ro2.x+rd2.x*k,ro2.y+rd2.y*k,ro2.z+rd2.z*k);a.needsUpdate=true;laser.visible=true}
   function onSelect(e){const f=e.frame,src=e.inputSource;if(!f||!src.targetRaySpace||(src.gamepad&&!src.hand))return; // controllers use their own buttons for menusconst pose=f.getPose(src.targetRaySpace,renderer.xr.getReferenceSpace());if(!pose)return;
-    if(mapOn){const h=rayHit(pose,MAP.m,1.2,1.2,1024,1024);if(h){goTo(fromM(h.px,h.py))}return}
-    if(menuOn){const h=rayHit(pose,MENU.m,1.02,1,1024,1000);if(h){const i=itemRects.findIndex(([a,b])=>h.py>=a&&h.py<=b);if(i>=0&&items[i]){sel=i;drawMenu();items[i].f()}}return}
-    const h=rayHit(pose,HUD.m,.78,.274,1024,360);if(h&&h.px>1024-210&&h.py>280&&(state==='ride'||state==='lift'))pause(true)}
+    press(pose)}
   // ---------- each frame, just before drawing ----------
   function pre(dt,xrf){
     if(!session)return;
     if(xrf&&state!=='ride'&&window.MP&&MP.active){const S=srcs(),rs=renderer.xr.getReferenceSpace(),l=handPos(S.L,xrf,rs),r=handPos(S.R,xrf,rs);if(l&&r){base.updateMatrix();talkHands(l,r,cam.position.clone().applyMatrix4(base.matrix))}}
     tags();
     if(xrf){const p=xrf.getViewerPose(renderer.xr.getReferenceSpace());if(p){const t=p.transform;cam.position.set(t.position.x,t.position.y,t.position.z);cam.quaternion.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w);if(needCenter){needCenter=false;recenter();bodyC.x=null;bodyC.tw=null}}}
+    // some headsets cut off far depth: keep the sky dome and distant ranges close (they still look infinitely far) and clear to the horizon colour
+    sky.scale.setScalar(.12);ranges.scale.setScalar(.15);ranges.position.y=camera.position.y+(ranges.position.y-camera.position.y)*.15;renderer.setClearColor(scene.fog.color,1);
     const riding=state==='ride'||state==='crash'||state==='lift';
     if(!menuOn)HUD.m.visible=riding;
     if(chatT>0)chatT-=dt;if(riding){hudT-=dt;if(hudT<=0){hudT=.1;drawHud()}}
@@ -306,7 +319,7 @@ const VR=(()=>{
   function onEnd(){
     session=null;XRON=false;camMode=saved.cam||camMode;LODK=1;scene.fog.density/=FOGK;FOGK=1;if(world)world.propAt=null;
     if(saved.shadow&&saved.shadow>1024){sun.shadow.mapSize.set(saved.shadow,saved.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
-    AX.steer=null;for(const k of VK)keys[k]=false;closeMenu();tags();if(window.MP&&MP.setTalking)MP.setTalking(false);HUD.m.visible=false;vig.visible=false;vigV=0;
+    sky.scale.setScalar(1);ranges.scale.setScalar(1);AX.steer=null;for(const k of VK)keys[k]=false;closeMenu();tags();if(window.MP&&MP.setTalking)MP.setTalking(false);HUD.m.visible=false;vig.visible=false;vigV=0;
     if(state==='ride'||state==='lift')pause(true)}
 
   // ---------- buttons on the title and pause screens ----------
