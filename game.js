@@ -28,16 +28,17 @@ function rebuildKmap(){KMAP={};for(const a of HELD)for(const c of BINDS[a])KMAP[
 addEventListener('keydown',e=>{
   const k=KMAP[e.code];if(k){keys[k]=true;e.preventDefault()}
   if(e.repeat)return;
-  if(isKey(e,'cam')&&(state==='ride'||state==='lift'))toggleCam();
+  if(isKey(e,'cam')&&(state==='ride'||state==='lift'||state==='shuttle'))toggleCam();
   if(isKey(e,'map')&&(state==='ride'||state==='lift'||state==='map'))toggleMap();
   if(isKey(e,'help')&&(state==='ride'||state==='help'))toggleHelp();
   if(isKey(e,'session')&&state==='ride'&&mode==='fixed')setSession(e.shiftKey);
   if(isKey(e,'respawn')&&state==='ride'){if(RACE)startRace(RACE.R);else if(mode==='endless')startMode('endless');else respawn(true)}
   if(isKey(e,'respawn')&&state==='over')startMode('endless');
-  if(isKey(e,'lift')&&state==='ride'){if(nearShop()){openGarage('ride');return}const L=nearLift();if(L)rideLift(L)}
+  if(isKey(e,'lift')&&state==='ride'){if(nearShop()){openGarage('ride');return}{const st=typeof SHUT!=='undefined'&&SHUT.near();if(st){SHUT.board(st);return}}const L=nearLift();if(L)rideLift(L)}
   if(isKey(e,'jump')&&state==='lift'){liftS=1e9;e.preventDefault()}
+  if(isKey(e,'jump')&&state==='shuttle'){SHUT.skip();e.preventDefault()}
   if(e.code==='Backspace'&&RACE&&(state==='ride'||state==='crash')){endRace();toast('Race abandoned');e.preventDefault()}
-  if(e.code==='Escape'){if(state==='ride'||state==='lift')pause(true);else if(state==='paused')pause(false);else if(state==='map')toggleMap();else if(state==='help')toggleHelp();else if(state==='garage')closeGarage();else if(state==='mp')$('mpClose').click();else if(state==='settings'){state='paused';show('pause')}else if(state==='races'){state=GAR.from==='title'?'title':'paused';show(GAR.from==='title'?'title':'pause')}}
+  if(e.code==='Escape'){if(state==='ride'||state==='lift'||state==='shuttle')pause(true);else if(state==='paused')pause(false);else if(state==='map')toggleMap();else if(state==='help')toggleHelp();else if(state==='garage')closeGarage();else if(state==='mp')$('mpClose').click();else if(state==='settings'){state='paused';show('pause')}else if(state==='races'){state=GAR.from==='title'?'title':'paused';show(GAR.from==='title'?'title':'pause')}}
 });
 addEventListener('keyup',e=>{const k=KMAP[e.code];if(k)keys[k]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
@@ -267,6 +268,7 @@ function groundStep(dt){
   if(comp>.6){P.dip=Math.min(.45,P.dip+comp*.025);P.bump=Math.min(1,(P.bump||0)+comp*.05)}
   let spd=P.v.length();
   const velYaw=Math.atan2(P.v.x,P.v.z),groom=world.groom(P.p.x,P.p.z),edge=Math.abs(P.lean);
+  if(P.onGround&&world.onRoad&&world.onRoad(P.p.x,P.p.z))P.v.multiplyScalar(Math.exp(-1.4*dt)); // skis on plowed asphalt drag hard
   const PD=powderAt(P.p.x,P.p.z),FL=STATS.float,plane=ss((spd-3)/(7/FL)),sinkT=PD*(1-.72*plane)/Math.sqrt(FL);P.pow=PD;P.sink+=(Math.min(.55,sinkT)-P.sink)*Math.min(1,dt*4);
   // manual
   if(keys.manual&&!P.man&&spd>2.5){P.man=true;P.manT=0;P.manBal=-.1;P.manN=0}
@@ -514,6 +516,7 @@ try{camMode=localStorage.getItem('rl2-cam')||'fp'}catch(e){}
 const vrH=new THREE.Vector3(),vrF=new THREE.Vector3(0,0,1);
 function updateCamera(dt){
   if(!world||state==='title'){camTitle(dt);return}
+  if(state==='shuttle'){SHUT.cam(dt);return}
   const spd=P.v.length(),air=state==='ride'&&!P.onGround;
   normalAt(P.p.x,P.p.z,nrm);
   smN.lerp(air?tmp.set(0,1,0):nrm,Math.min(1,dt*14)).normalize();
@@ -651,7 +654,7 @@ function hud(dt){
     const t=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small');b.textContent=z.name;s.textContent=z.kind==='trail'?'Tree trail · watch your speed':z.sub||'';t.append(b,s);el.append(c,t);el.classList.remove('pulse');void el.offsetWidth;el.classList.add('pulse')}
   const cb=$('combo');const left=3.5-(time-P.lastLand);if(P.combo>0&&left>0&&P.onGround){cb.classList.add('on');cb.firstChild.style.width=(left/3.5*100)+'%'}else cb.classList.remove('on');
   const mm=$('manMeter');mm.hidden=!P.man;if(P.man)mm.lastChild.style.top=(50-P.manBal*46)+'%';
-  if(state==='ride'){const pr=$('prompt'),L=nearLift();if(nearShop()){pr.textContent='Press Enter to open Yelo Shak Tuning';pr.classList.add('on')}else if(L){pr.textContent='Press Enter to ride the '+L.name+(L.both?' to '+(L._rev?RES.mainVillage:L.link):'');pr.classList.add('on')}else if(P.stillT>.8&&P.onGround){pr.textContent='Hold W to push off · A/D to turn on the spot';pr.classList.add('on')}else pr.classList.remove('on')}
+  if(state==='ride'){const pr=$('prompt'),L=nearLift(),ST=typeof SHUT!=='undefined'&&SHUT.near();if(nearShop()){pr.textContent='Press Enter to open Yelo Shak Tuning';pr.classList.add('on')}else if(ST){pr.textContent='Press Enter to take the '+RES.shuttle.name+' to '+ST.to;pr.classList.add('on')}else if(L){pr.textContent='Press Enter to ride the '+L.name+(L.both?' to '+(L._rev?RES.mainVillage:L.link):'');pr.classList.add('on')}else if(P.stillT>.8&&P.onGround){pr.textContent='Hold W to push off · A/D to turn on the spot';pr.classList.add('on')}else pr.classList.remove('on')}
   miniT-=dt;if(miniT<=0){miniT=.1;drawMini()}
 }
 function drawMini(){
@@ -727,6 +730,10 @@ function buildMap(){
   const tp=(px,pz)=>[(px-FX.x0)/MAPS*2,(pz-FX.z0)/MAPS*2],pxm=2/MAPS;
   const path=pa=>{x.beginPath();for(let i=0;i<=pa.n;i++){const[a,b]=tp(pa.xs[i],pa.zs[i]);i?x.lineTo(a,b):x.moveTo(a,b)}};
   x.lineCap='round';x.lineJoin='round';
+  // roads (grey with a dark edge) and the shuttle route's bus stops
+  if(RES.roads){for(const[wd,col]of[[7,'#5d636d'],[4.5,'#a9aeb6']])for(const r of RES.roads){x.beginPath();r.p.forEach((p,i)=>{const[a,b]=tp(p[0],p[1]);i?x.lineTo(a,b):x.moveTo(a,b)});x.strokeStyle=col;x.lineWidth=Math.max(1.5,(r.hw==='service'?wd*.6:wd)*pxm*1.6);x.stroke()}}
+  if(RES.shuttle){const R=RES.shuttle.route;[R[0],R[R.length-1]].forEach((p,k)=>{const[a,b]=tp(p[0],p[1]);x.fillStyle='#1f5fbf';x.beginPath();x.arc(a,b,9,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
+    x.fillStyle='#fff';x.font='bold 11px system-ui';x.textAlign='center';x.textBaseline='middle';x.fillText('🚌',a,b+.5);x.font='600 12px system-ui';x.textAlign='left';x.lineWidth=3;x.strokeStyle='rgba(255,255,255,.9)';x.strokeText('Shuttle · '+RES.shuttle.stops[k],a+13,b);x.fillStyle='#1d2a3a';x.fillText('Shuttle · '+RES.shuttle.stops[k],a+13,b)})}
   // runs at their real width: white outline first, then the colour
   const order=RUNS.slice().sort((a,b)=>(a.kind==='powder')-(b.kind==='powder'));
   for(const run of order){if(run.kind==='trail')continue;const pa=w.paths[run.id],wd=Math.max(5,run.w*pxm);path(pa);x.setLineDash([]);x.strokeStyle='rgba(255,255,255,.95)';x.lineWidth=wd+5;x.stroke()}
@@ -759,7 +766,7 @@ function renderPauseVeh(){const vb=$('pVeh');if(!vb)return;vb.innerHTML='';const
   for(const v of VEHICLES){const b=document.createElement('button');b.className='chip'+((BUILD.vehicle||'bike')===v.id?' on':'');b.textContent=v.name;b.title=lock?'Finish the race first':v.desc;b.disabled=lock;
     b.onclick=()=>{if(BUILD.vehicle===v.id)return;BUILD.vehicle=v.id;saveBuild();buildBikes();if(window.MP&&MP.onBuildChanged)MP.onBuildChanged();toast('Switched to '+v.name);renderPauseVeh()};vb.append(b)}}
 let resumeTo='ride';
-function pause(on){if(on){if(state==='ride'||state==='lift')resumeTo=state;state='paused';show('pause');renderPauseVeh();$('pGarage').hidden=mode==='fixed';$('pQuitRace').hidden=!RACE;wxUI()}else{state=resumeTo;show(null)}}
+function pause(on){if(on){if(state==='ride'||state==='lift'||state==='shuttle')resumeTo=state;state='paused';show('pause');renderPauseVeh();$('pGarage').hidden=mode==='fixed';$('pQuitRace').hidden=!RACE;wxUI()}else{state=resumeTo;show(null)}}
 function toggleHelp(){if(state==='help'){state=prevState;show(prevState==='title'?'title':prevState==='paused'?'pause':null);return}prevState=state;state='help';show('help')}
 function syncOpts(){const c=camMode==='fp'?'First person':'Chase',q=QUALITY.ultra?'Ultra':QUALITY.high?'High':'Low';for(const id of['optCam','pCam'])$(id).lastChild.textContent=c;for(const id of['optQ','pQ'])$(id).lastChild.textContent=q}
 // Low -> High -> Ultra: Ultra adds sharper 4K shadows, full-resolution rendering, a longer view, bloom and a colour grade
@@ -847,6 +854,7 @@ function frameInner(now,xrf){FPSC.tick(now);if(typeof TREEU!=='undefined'){TREEU
   if((state==='ride'||state==='crash')&&rewindStep(dt)){}
   else if(state==='ride'||state==='crash'){acc+=dt;let n=0;while(acc>=1/120&&n<8){step(1/120);acc-=1/120;n++}if(n===8)acc=0}
   else if(state==='lift')liftStep(rdt);
+  else if(state==='shuttle')SHUT.step(rdt);
   if(world){
     const cx=state==='title'?RES.home.x:P.p.x,cz=state==='title'?RES.home.z:P.p.z;
     world.update(cx,cz,state==='title'?1:2);
@@ -882,6 +890,6 @@ renderer.setAnimationLoop(frame);
 (async()=>{
   fixedWorld=new FixedWorld();
   await fixedWorld.build(p=>{$('loadBar').style.width=Math.round(p*100)+'%'});
-  useWorld(fixedWorld);world.update(RES.home.x,RES.home.z,500);buildMap();
+  useWorld(fixedWorld);world.update(RES.home.x,RES.home.z,500);buildMap();if(typeof SHUT!=='undefined')SHUT.init();
   $('loading').hidden=true;$('goFixed').disabled=false;
 })();

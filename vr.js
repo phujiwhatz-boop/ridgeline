@@ -135,7 +135,7 @@ const VR=(()=>{
     keys.tuck=tR>.5||ly<-.6;keys.brake=tL>.5||ly>.6;keys.jump=gR>.5;keys.drift=gL>.5;
     keys.whipL=X;keys.whipR=A;keys.manual=B||ry<-.6||gest.manual;keys.rewind=ry>.6;if(gest.pole>0){gest.pole-=dt;if(P.v.length()<7)keys.tuck=true}
     if(state==='ride'){
-      if(rClick){const Lf=nearLift();if(Lf)rideLift(Lf)}
+      if(rClick){const Lf=nearLift();if(Lf)rideLift(Lf);else{const st=typeof SHUT!=='undefined'&&SHUT.near();if(st)SHUT.board(st)}}
       if(lClick){if(RACE)startRace(RACE.R);else if(mode==='endless')startMode('endless');else respawn(true)}
       if(eY)pause(true)}
     // haptics: landings, crashes and the snow under you

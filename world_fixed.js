@@ -185,6 +185,7 @@ class FixedWorld{
       if(x<FX.x0+10||x>FX_X1-10||z<FX.z0+10||z>FX_Z1-10)continue;
       const h=this.gridH(x,z),gx=(this.gridH(x+1.5,z)-this.gridH(x-1.5,z))/3,gz=(this.gridH(x,z+1.5)-this.gridH(x,z-1.5))/3,slope=Math.hypot(gx,gz);
       if(slope>.8&&rv<.2&&!this.free[k]){rocks.push({x,z,y:h-.4,s:.8+rv2*2.6,sx:1+r()*.6,sy:.6+r()*.5,sz:1+r()*.5,a:r()*6,rx:r()*.4,rz:r()*.4});continue}
+      if(this.roadM&&this.roadM[k])continue; // keep roads and their shoulders clear
       if(this.free[k]||slope>.95||h<2)continue;
       const run=RUNI[this.pid[k]],pd=this.pd[k];
       let d=RES.treeD?RES.treeD(x,z):.7;
@@ -259,11 +260,28 @@ class FixedWorld{
       const rf=this.addRoof({x,z,ry:m.rotation.y,w,d,h,y0,ov:.6,ovz:.6});this.buildings.push({x,z,r:Math.max(w,d)*.6,roof:rf})});
     this.buildRampHuts(G,walls);
     this.buildExtras(G);
+    if(RES.roads)this.buildRoads(G);
     {const m=new THREE.Mesh(chaletGeo(13,10,6,C(0xffd400)),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6,emissive:0x5a4200}));const fo=this.foot(SHOP.x,SHOP.z+12,0,13,10),y0=fo.hi-.25;this.plinth(G,SHOP.x,SHOP.z+12,0,13,10,y0,fo.lo);m.position.set(SHOP.x,y0,SHOP.z+12);m.castShadow=true;m.receiveShadow=true;G.add(m);this.buildings.push({x:SHOP.x,z:SHOP.z+12,r:7.8,roof:this.addRoof({x:SHOP.x,z:SHOP.z+12,ry:0,w:13,d:10,h:6,y0,ov:.6,ovz:.6})});
       const s=makeSign('Yelo Shak Tuning','none','Garage · press Enter');s.rotation.y=Math.PI*1.1;s.position.set(SHOP.x+9,this.signY(SHOP.x+9,SHOP.z+3,s.rotation.y,1.5),SHOP.z+3);s.scale.setScalar(1.5);G.add(s)}
     for(const[t,sub,x,z,sc]of RES.signs||[]){const s=makeSign(t,'none',sub);s.rotation.y=Math.PI*.9;s.position.set(x,this.signY(x,z,s.rotation.y,sc||1.5),z);s.scale.setScalar(sc||1.5);G.add(s)}
   }
   // more buildings, different kinds: a base lodge, condos, A-frames, a kiosk and a shed around each village; a patrol hut and a tower at the top; restaurants up the mountain
+  // plowed roads: dark asphalt with a dusting of snow, a centre line on the bigger roads and snowbanks either side
+  buildRoads(G){const W={primary:8,secondary:7.5,tertiary:7,unclassified:6,residential:6,service:4.2};const pos=[],col=[],idx=[];
+    this.roadM=new Uint8Array(FX.nx*FX.nz);const ash=[.16,.17,.19],dust=[.42,.44,.47],snow=[.92,.94,.97],yel=[.85,.68,.12];
+    const strip=(pts,w,line)=>{const S=[];for(let i=0;i<pts.length-1;i++){const[a,b]=[pts[i],pts[i+1]],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(L/3));for(let k=0;k<n;k++){const t=k/n;S.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}}S.push(pts[pts.length-1]);
+      // light smoothing so corners are curves
+      for(let it=0;it<2;it++)for(let i=1;i<S.length-1;i++)S[i]=[(S[i-1][0]+2*S[i][0]+S[i+1][0])/4,(S[i-1][1]+2*S[i][1]+S[i+1][1])/4];
+      const prof=[[-w/2-1.8,.45,snow],[-w/2-.4,.16,dust],[-w/2+.3,.1,ash],[-.12,.1,ash],[.12,.1,ash],[w/2-.3,.1,ash],[w/2+.4,.16,dust],[w/2+1.8,.45,snow]],NP=prof.length,base=pos.length/3;
+      S.forEach((p,i)=>{const q=S[Math.min(i+1,S.length-1)],o=S[Math.max(i-1,0)];let dx=q[0]-o[0],dz=q[1]-o[1];const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;const nx=-dz,nz=dx;
+        const dash=line&&(Math.floor(i/2)%2===0);
+        prof.forEach(([u,h,c],j)=>{const x=p[0]+nx*u,z=p[1]+nz*u;pos.push(x,this.Hbase(x,z)+h,z);const cc=(j===3||j===4)&&dash?yel:c;const v=.96+((i*7+j*3)%5)*.012;col.push(cc[0]*v,cc[1]*v,cc[2]*v)});
+        for(let u=-w/2-5;u<=w/2+5;u+=FX.res*.8){const k=this.cell(p[0]+nx*u,p[1]+nz*u);if(Math.abs(u)<=w/2)this.roadM[k]=1;else if(!this.roadM[k])this.roadM[k]=2}});
+      for(let i=0;i<S.length-1;i++)for(let j=0;j<NP-1;j++){const a=base+i*NP+j,b=a+NP;idx.push(a,a+1,b,a+1,b+1,b)}};
+    for(const r of RES.roads)strip(r.p,W[r.hw]||5,r.hw==='primary'||r.hw==='tertiary'||r.hw==='secondary');
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();
+    const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}));m.receiveShadow=true;G.add(m);this.roadMesh=m}
+  onRoad(x,z){return !!(this.roadM&&this.roadM[this.cell(x,z)]===1)}
   buildExtras(G){if(RES.noExtras)return;const r=rng(4242+(RES.id||'').length*31),parts=[],me=this;
     const segs=LIFTS.map(L=>[L.B.x,L.B.z,L.T.x,L.T.z]);
     const liftD=(x,z)=>{let m=1e9;for(const[ax,az,bx,bz]of segs){const dx=bx-ax,dz=bz-az,L2=dx*dx+dz*dz||1;let t=((x-ax)*dx+(z-az)*dz)/L2;t=t<0?0:t>1?1:t;m=Math.min(m,Math.hypot(x-ax-dx*t,z-az-dz*t))}return m};
