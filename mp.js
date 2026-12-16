@@ -3,7 +3,7 @@
 // Peer-to-peer over WebRTC (PeerJS). The host's browser is the hub: everyone sends their state to the host,
 // the host sends everyone's state back. No game server needed; PeerJS's free broker only introduces the browsers.
 (function(){
-const PFX='ridgeline-skibike-v1-',MP_VER='8.9';
+const PFX='ridgeline-skibike-v1-',MP_VER='9.0';
 const MAXP=8,SEND_HZ=15,INTERP=.12;
 const Q=new URLSearchParams(location.search);
 // for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
@@ -37,7 +37,7 @@ function myState(){
 
 // ---------- networking ----------
 function newPeer(id){return new Promise((res,rej)=>{const p=id?new Peer(id,PEER_OPTS):new Peer(PEER_OPTS);let done=false;
-  p.on('open',()=>{done=true;res(p)});p.on('error',e=>{if(!done){done=true;rej(e);try{p.destroy()}catch(_){}}else onPeerError(e)});
+  p.on('open',()=>{done=true;res(p)});p.on('call',c=>onCall(c));p.on('error',e=>{if(!done){done=true;rej(e);try{p.destroy()}catch(_){}}else onPeerError(e)});
   setTimeout(()=>{if(!done){done=true;rej(new Error('timeout'));try{p.destroy()}catch(_){}}},12000)})}
 function onPeerError(e){console.warn('peer',e);if(e&&e.type==='network')status('Lost the connection to the lobby service. Your game keeps going.')}
 function code5(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=A[Math.floor(Math.random()*A.length)];return s}
@@ -95,6 +95,7 @@ function hostHandle(conn,m){const id=conn.peer;
   if(m.t==='st'){pl.st=m.s;pl.stT=performance.now()}
   else if(m.t==='build'){pl.build=m.build||{};sendAll(lobbyMsg());renderLobby();dropModel(id)}
   else if(m.t==='chat'){const txt=String(m.txt||'').slice(0,140);addChat(pl.name,txt);sendAll({t:'chat',from:pl.name,txt})}
+  else if(m.t==='voice'){pl.voice=!!m.on;sendAll(lobbyMsg());renderLobby()}
   else if(m.t==='fin'){recordResult(id,m);}
   else if(m.t==='out'){lmsRecord(id,m)}
   else if(m.t==='ping'){conn.send({t:'pong',echo:m.now,hostNow:performance.now()})}
@@ -181,14 +182,14 @@ function updRemotes(){const now=performance.now(),rt=now-INTERP*1000;
     const d=camera.position.distanceTo(pv);tmp.copy(pv);tmp.y+=2.5;tmp.project(camera);
     const vis=tmp.z<1&&d<900&&now-pl.stT<5000&&(state==='ride'||state==='crash'||state==='lift'||state==='raceDone');
     if(vis){r.tag.style.display='block';r.tag.style.transform=`translate(${(tmp.x*.5+.5)*innerWidth}px,${(-tmp.y*.5+.5)*innerHeight}px) translate(-50%,-100%)`;
-      r.tag.textContent=pl.name+(d>60?' · '+uDist(d):'')+(s[12]===3?' 💥':s[14]?' ⏱':'');r.tag.style.opacity=d>400?.65:1}
+      r.tag.textContent=(VC.lvl[id]?'🔊 ':'')+pl.name+(d>60?' · '+uDist(d):'')+(s[12]===3?' 💥':s[14]?' ⏱':'');r.tag.style.opacity=d>400?.65:1}
     else r.tag.style.display='none';
     M.root.visible=now-pl.stT<5000;addTrail(r,s);r.tag.style.background=MP.colorOf(id);
     NAV.beam('pb'+id,MP.colorOf(id),pv.x,pv.y,pv.z,NAV.on&&M.root.visible&&d>80&&(state==='ride'||state==='crash'||state==='lift'))}
   for(const[id]of MP.remotes)if(!MP.players[id])dropModel(id)}
 
 // ---------- tick ----------
-MP.tick=dt=>{if(!MP.active)return;
+MP.tick=dt=>{if(!MP.active)return;voiceTick(dt);
   // stay on the same chair as the friend you hopped on with
   if(state==='lift'&&MP.rideWith&&curLift){const pl=MP.players[MP.rideWith],s=pl&&pl.st;
     if(s&&s[12]===2&&s[15]===curLift.id){const r=MP.remotes.get(MP.rideWith),b=r&&r.buf;let ls=s[16];if(b&&b.length>1){const rt=performance.now()-INTERP*1000;for(let i=b.length-1;i>0;i--){if(b[i-1].t<=rt){const A=b[i-1],B=b[i],u=B.t>A.t?clamp((rt-A.t)/(B.t-A.t),0,1):1;ls=lerp(A.s[16],B.s[16],u);break}}}
@@ -232,6 +233,7 @@ function renderLobby(){
   const ul=$('mpPlayers');ul.innerHTML='';
   for(const id in MP.players){const p=MP.players[id],li=document.createElement('li');
     const n=document.createElement('b');n.textContent=p.name+(id===MP.me?' (you)':'');li.append(n);
+    if(p.voice){const mi=document.createElement('span');mi.className='vcIco';mi.dataset.vid=id;mi.textContent='🎙';mi.title='In voice chat';n.append(' ',mi)}
     const v=document.createElement('span');v.textContent=(p.host?'Host · ':'')+(VEH[p.build&&p.build.vehicle]||'Ski bike');li.append(v);
     if(id!==MP.me&&MP.lobby.started&&p.st){const g=document.createElement('button');g.className='chip';g.textContent='Go to';g.onclick=()=>{const s=p.st;placeAt(s[0]+2,s[2]-3,0,0);state='ride';show(null)};li.append(g)}
     ul.append(li)}
@@ -260,13 +262,73 @@ function leave(silent){
   try{if(MP.peer)MP.peer.destroy()}catch(e){}
   for(const[id]of MP.remotes)dropModel(id);
   Object.assign(MP,{active:false,host:false,code:null,me:null,peer:null,hostConn:null,players:{},results:{},raceRound:-1,wxSet:false});MP.conns=new Map();
-  $('mpBoard').hidden=true;$('mpHud').hidden=true;$('mpChat').innerHTML='';MP.chat=[];renderLobby()}
+  voiceOff(true);$('mpBoard').hidden=true;$('mpHud').hidden=true;$('mpChat').innerHTML='';MP.chat=[];renderLobby()}
+
+// ---------- voice chat: a direct audio call between every pair of players in voice ----------
+// Push to talk (hold V) or open mic. In the game, friends get quieter the farther away they are on the mountain.
+const VC={on:false,mode:'ptt',prox:true,mic:null,micTrack:null,out:null,calls:new Map(),talking:false,ac:null,lvl:{},an:{},syncT:0,me:0};
+MP.voice=VC;
+try{const s=JSON.parse(localStorage.getItem('rl2-voice')||'{}');if(s.mode==='open')VC.mode='open';if(s.prox===false)VC.prox=false}catch(e){}
+const vSave=()=>{try{localStorage.setItem('rl2-voice',JSON.stringify({mode:VC.mode,prox:VC.prox}))}catch(e){}};
+const pidOf=key=>key==='host'?PFX+MP.code:key,keyOf=peer=>peer===PFX+MP.code?'host':peer;
+function vAC(){if(!VC.ac){const A=window.AudioContext||window.webkitAudioContext;VC.ac=new A()}if(VC.ac.state==='suspended')VC.ac.resume();return VC.ac}
+function silentTrack(){const ac=vAC(),d=ac.createMediaStreamDestination(),o=ac.createOscillator(),g=ac.createGain();g.gain.value=0;o.connect(g);g.connect(d);o.start();return d.stream.getAudioTracks()[0]}
+function outStream(){if(!VC.out)VC.out=new MediaStream([VC.micTrack||silentTrack()]);return VC.out}
+function meter(stream){try{const ac=vAC(),src=ac.createMediaStreamSource(stream),an=ac.createAnalyser();an.fftSize=512;src.connect(an);return{an,buf:new Float32Array(512)}}catch(e){return null}}
+function rms(m){if(!m)return 0;m.an.getFloatTimeDomainData(m.buf);let s=0;for(const v of m.buf)s+=v*v;return Math.sqrt(s/m.buf.length)}
+function applyTalk(){const live=VC.on&&VC.micTrack&&(VC.mode==='open'||VC.talking);if(VC.micTrack)VC.micTrack.enabled=!!live;updVoiceUI()}
+function tellVoice(){if(!MP.active)return;if(MP.host){MP.players.host.voice=VC.on;sendAll(lobbyMsg())}else toHost({t:'voice',on:VC.on});if(MP.players[MP.me])MP.players[MP.me].voice=VC.on;renderLobby()}
+async function voiceOn(){if(VC.on)return;VC.on=true;vAC();updVoiceUI();
+  try{VC.mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});VC.micTrack=VC.mic.getAudioTracks()[0];VC.myMeter=meter(VC.mic)}
+  catch(e){VC.micTrack=null;toast('No microphone access, so you can listen but not talk. Allow the microphone for this site to talk.')}
+  if(!VC.on){if(VC.mic)VC.mic.getTracks().forEach(t=>t.stop());return}
+  VC.out=null;applyTalk();tellVoice();voiceSync();
+  toast(VC.micTrack?(VC.mode==='ptt'?'Voice chat on · hold V to talk':'Voice chat on · open mic'):'Voice chat on · listening only')}
+function voiceOff(quiet){const was=VC.on;VC.on=false;for(const[,c]of VC.calls)try{c.close()}catch(e){}VC.calls.clear();
+  if(VC.mic)VC.mic.getTracks().forEach(t=>t.stop());VC.mic=null;VC.micTrack=null;VC.out=null;VC.myMeter=null;VC.talking=false;
+  document.querySelectorAll('audio.vcA').forEach(a=>{a.srcObject=null;a.remove()});VC.lvl={};VC.an={};
+  if(was&&!quiet)tellVoice();updVoiceUI()}
+function wire(call,key){VC.calls.set(key,call);let got=false;
+  call.on('stream',s=>{if(got)return;got=true;const a=document.createElement('audio');a.className='vcA';a.autoplay=true;a.srcObject=s;a.dataset.vid=key;document.body.append(a);a.play().catch(()=>{});call._a=a;VC.an[key]=meter(s)});
+  const end=()=>{if(VC.calls.get(key)===call)VC.calls.delete(key);if(call._a){call._a.srcObject=null;call._a.remove()}delete VC.an[key];delete VC.lvl[key]};
+  call.on('close',end);call.on('error',end)}
+function onCall(call){const key=keyOf(call.peer);if(!VC.on||!MP.active||!MP.players[key]){try{call.close()}catch(e){}return}
+  const old=VC.calls.get(key);if(old)try{old.close()}catch(e){}
+  call.answer(outStream());wire(call,key)}
+// the player with the smaller peer id rings the other, so each pair gets exactly one call
+function voiceSync(){if(!VC.on||!MP.active||!MP.peer||!MP.peer.id)return;const me=MP.peer.id;
+  for(const key in MP.players){if(key===MP.me)continue;const p=MP.players[key],pid=pidOf(key),c=VC.calls.get(key);
+    if(!p.voice){if(c)try{c.close()}catch(e){}continue}
+    if(!c&&me<pid){try{const call=MP.peer.call(pid,outStream());if(call)wire(call,key)}catch(e){}}}
+  for(const[key,c]of VC.calls)if(!MP.players[key])try{c.close()}catch(e){}}
+function voiceTick(dt){if(!VC.on)return;VC.syncT+=dt;if(VC.syncT>1.5){VC.syncT=0;voiceSync()}
+  const playing=state==='ride'||state==='lift'||state==='crash'||state==='over'||state==='paused';
+  for(const[key,c]of VC.calls){const a=c._a;if(!a)continue;let vol=1;const s=MP.players[key]&&MP.players[key].st;
+    if(VC.prox&&playing&&s&&MP.lobby.started){const d=Math.hypot(s[0]-P.p.x,s[1]-P.p.y,s[2]-P.p.z);vol=clamp(1-(d-40)/560,.12,1)}
+    a.volume=vol;VC.lvl[key]=rms(VC.an[key])>.02}
+  VC.me=VC.micTrack&&VC.micTrack.enabled?rms(VC.myMeter):0;updVoiceHud()}
+function updVoiceHud(){const h=$('vcHud');if(!h)return;if(!VC.on||!MP.active){h.hidden=true;return}
+  const who=Object.keys(VC.lvl).filter(k=>VC.lvl[k]&&MP.players[k]).map(k=>MP.players[k].name);
+  const talking=VC.micTrack&&VC.micTrack.enabled;
+  h.hidden=false;h.classList.toggle('live',!!talking);
+  h.textContent=(talking?'🎙 '+(VC.me>.02?'Talking…':'Mic on'):VC.micTrack?(VC.mode==='ptt'?'🎙 Hold V to talk':'🎙 Muted'):'🎧 Listening')+(who.length?'  ·  🔊 '+who.join(', '):'')}
+function updVoiceUI(){const t=VC.on?'Voice chat: On':'Voice chat: Off',m=VC.mode==='ptt'?'Mic: Push to talk (V)':'Mic: Open',p='Fade with distance: '+(VC.prox?'On':'Off');
+  for(const[id,txt]of[['mpVoice',t],['pVoice',t],['mpVoiceMode',m],['pVoiceMode',m],['pVoiceProx',p]]){const e=$(id);if(e){e.textContent=txt;e.classList.toggle('on',id.includes('Mode')?VC.mode==='open':id.includes('Prox')?VC.prox:VC.on)}}
+  updVoiceHud()}
+MP.toggleVoice=()=>{if(!MP.active){toast('Join or host a lobby first, then turn on voice chat');return}VC.on?voiceOff():voiceOn()};
+MP.voiceMode=()=>{VC.mode=VC.mode==='ptt'?'open':'ptt';VC.talking=false;vSave();applyTalk()};
+MP.voiceProx=()=>{VC.prox=!VC.prox;vSave();updVoiceUI()};
+const typing=e=>e.target&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+addEventListener('keydown',e=>{if(e.code==='KeyV'&&!e.repeat&&!typing(e)&&VC.on&&VC.mode==='ptt'){VC.talking=true;applyTalk()}});
+addEventListener('keyup',e=>{if(e.code==='KeyV'&&VC.talking){VC.talking=false;applyTalk()}});
+addEventListener('blur',()=>{if(VC.talking){VC.talking=false;applyTalk()}});
 MP.embedded=(()=>{try{return window.self!==window.top}catch(e){return true}})();
 MP.open=()=>{state='mp';show('mp');$('mpEmbed').hidden=!MP.embedded;$('mpName').value=myName;renderLobby();if(!MP.active)status('')};
 
 function init(){
   const rs=$('mpRace');RACES.forEach(R=>{const o=document.createElement('option');o.value=R.id;o.textContent=R.name;rs.append(o)});
   const ws=$('mpWx');[['auto','Today\'s weather'],...Object.keys(WXK).map(k=>[k,WXK[k].name])].forEach(([v,n])=>{const o=document.createElement('option');o.value=v;o.textContent=n;ws.append(o)});
+  for(const id of['mpVoice','pVoice'])$(id).onclick=()=>MP.toggleVoice();for(const id of['mpVoiceMode','pVoiceMode'])$(id).onclick=()=>MP.voiceMode();$('pVoiceProx').onclick=()=>MP.voiceProx();updVoiceUI();
   $('goMulti').onclick=()=>MP.open();$('pLobby').onclick=()=>MP.open();
   $('mpHost').onclick=()=>hostGame();$('mpJoinBtn').onclick=()=>joinGame();
   $('mpCode').addEventListener('keydown',e=>{if(e.key==='Enter')joinGame();e.stopPropagation()});
