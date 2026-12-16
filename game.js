@@ -18,6 +18,7 @@ addEventListener('keydown',e=>{
   if(isKey(e,'cam')&&(state==='ride'||state==='lift'))toggleCam();
   if(isKey(e,'map')&&(state==='ride'||state==='lift'||state==='map'))toggleMap();
   if(isKey(e,'help')&&(state==='ride'||state==='help'))toggleHelp();
+  if(isKey(e,'session')&&state==='ride'&&mode==='fixed')setSession(e.shiftKey);
   if(isKey(e,'respawn')&&state==='ride'){if(RACE)startRace(RACE.R);else if(mode==='endless')startMode('endless');else respawn(true)}
   if(isKey(e,'respawn')&&state==='over')startMode('endless');
   if(isKey(e,'lift')&&state==='ride'){if(nearShop()){openGarage('ride');return}const L=nearLift();if(L)rideLift(L)}
@@ -184,7 +185,7 @@ function takeoff(){
   if(P.man)endManual(false);
   P.onGround=false;P.airT=0;P.spin=0;P.flipV=0;P.spinV=0;P.whip=0;P.maxWhip=0;P.tk={hold:{},rot:{}};P.flip=Math.asin(clamp(-fw.y,-1,1));P.carveE=0;P.carveSide=0;
   P.lock={tuck:!!keys.tuck,brake:!!keys.brake,left:!!keys.left,right:!!keys.right};
-  P.takeoffAt={x:P.p.x,z:P.p.z,kick:(world.kickers||[]).find(k=>Math.hypot(P.p.x-k.x,P.p.z-k.z)<7)};
+  P.takeoffAt={x:P.p.x,z:P.p.z,kick:(world.kickers||[]).find(k=>!k.jib&&Math.hypot(P.p.x-k.x,P.p.z-k.z)<7)};
   tracks.cut();
 }
 function step(dt){
@@ -195,7 +196,7 @@ function step(dt){
     return;
   }
   if(state!=='ride')return;
-  P.prevY=P.p.y;if(P.onGround)groundStep(dt);else airStep(dt);
+  P.prevY=P.p.y;if(P.grind)grindStep(dt);else{if(P.onGround)groundStep(dt);else airStep(dt);if(state==='ride'&&world.rails&&world.rails.length)tryGrind()}
   if(state!=='ride')return;
   suspStep(dt,P.v.length());if(state!=='ride')return;
   world.inBounds(P.p);
@@ -402,12 +403,40 @@ function landTrick(){
   pts*=P.combo;P.score+=pts;if(pts>=10000)challenge('combo');if(P.combo>=4)challenge('combo4');if(P.score>=50000)challenge('score');
   popTrick(name+(P.combo>1?`  ×${P.combo}`:''),`+${pts.toLocaleString()} · ${P.airT.toFixed(1)} s air`);
 }
+// ---------- rails and boxes: land on one (or ride up its on-ramp) to slide it; steer to keep your balance; Space pops off ----------
+const GRIND_NAME={bike:'Rail grind',scoot:'Feeble grind',ski:'Rail slide',board:'Boardslide',skate:'50-50'};
+function railFrame(r){const dx=r.x1-r.x0,dz=r.z1-r.z0,L=Math.hypot(dx,dz);return{dx:dx/L,dz:dz/L,L}}
+function tryGrind(){const vh=Math.hypot(P.v.x,P.v.z);if(vh<2.5||P.grindCool>time)return;
+  for(const r of world.rails){const f=railFrame(r),rx=P.p.x-r.x0,rz=P.p.z-r.z0,u=rx*f.dx+rz*f.dz;if(u<-.3||u>f.L-.5)continue;const w=Math.abs(-rx*f.dz+rz*f.dx);if(w>r.w+.32)continue;
+    const t=Math.max(0,u/f.L),top=world.railTop(r,t);if(P.p.y<top-.45||P.p.y>top+.3)continue;if(P.v.y>2.5)continue;
+    const along=(P.v.x*f.dx+P.v.z*f.dz)/vh;if(Math.abs(along)<.75)continue;
+    P.grind={r,t,sg:Math.sign(along),sp:Math.abs(P.v.x*f.dx+P.v.z*f.dz),time:0,bal:(Math.random()-.5)*.2,f};
+    if(!P.onGround&&P.tk)landTrick();P.onGround=false;P.flip=0;P.flipV=0;P.spin=0;P.spinV=0;P.whip=0;P.man=false;thud(4);if(typeof VR!=='undefined'&&VR.buzz)VR.buzz(.25,40);return}}
+function grindStep(dt){const g=P.grind,r=g.r,f=g.f,ya=world.railTop(r,Math.max(0,g.t-.02)),yb=world.railTop(r,Math.min(1,g.t+.02)),slope=(yb-ya)/(.04*f.L);
+  g.time+=dt;g.sp+=(-G*slope*g.sg/Math.sqrt(1+slope*slope)-g.sp*.12)*dt;g.sp=Math.max(1.2,g.sp);g.t+=g.sp*g.sg*dt/f.L;
+  // balance: it wobbles on its own, more the longer and faster you go; steer against the wobble
+  const inS=AX.steer!=null?AX.steer:(keys.right?1:0)-(keys.left?1:0);g.bal+=(g.bal*1.1+(Math.random()-.5)*(.9+g.time*.5))*dt+inS*1.8*dt*g.sg;
+  const x=r.x0+f.dx*f.L*clamp(g.t,0,1),z=r.z0+f.dz*f.L*clamp(g.t,0,1),y=world.railTop(r,clamp(g.t,0,1));
+  P.p.set(x+(-f.dz)*g.bal*.08,y,z+f.dx*g.bal*.08);P.v.set(f.dx*g.sp*g.sg,slope*g.sp*g.sg,f.dz*g.sp*g.sg);P.yaw=Math.atan2(f.dx*g.sg,f.dz*g.sg)+(STATS.kind==='board'||STATS.kind==='ski'?Math.PI/2*.85:0);
+  P.lean=-g.bal*.5;P.airT=0;
+  const done=g.t<0||g.t>1,pop=keys.jump&&g.time>.15;
+  if(Math.abs(g.bal)>1){P.grind=null;P.grindCool=time+.6;P.v.x+=-f.dz*Math.sign(g.bal)*2;P.v.z+=f.dx*Math.sign(g.bal)*2;P.v.y=1;P.yaw=Math.atan2(f.dx*g.sg,f.dz*g.sg);P.onGround=false;P.tk={hold:{},rot:{}};toast('Slipped off');return}
+  if(done||pop){P.grind=null;P.grindCool=time+.35;P.yaw=Math.atan2(f.dx*g.sg,f.dz*g.sg);P.v.y=pop?4.2:Math.max(P.v.y,.8);P.onGround=false;P.airT=0;P.tk={hold:{},rot:{}};P.takeoffAt={x:P.p.x,z:P.p.z};
+    if(g.time>.25){const name=(r.kind==='box'?'Box ':'')+(GRIND_NAME[STATS.kind]||'Grind')+(r.kind==='kink'?' through the kink':r.kind==='down'?' down rail':''),pts=Math.round((250+g.time*550)*(r.kind==='box'?1:r.kind==='kink'?1.6:1.25));
+      P.combo=time-P.lastLand<3.5?P.combo+1:1;P.lastLand=time;const tot=pts*P.combo;P.score+=tot;popTrick(name+(P.combo>1?`  ×${P.combo}`:''),`+${tot.toLocaleString()} · ${g.time.toFixed(1)} s`);challenge('rail');if(g.time>=2)challenge('rail2')}}}
+// ---------- session point: drop one in the park and respawn there to lap a feature ----------
+let sessMark=null;
+function setSession(clear){if(clear||!P.onGround){P.session=null;if(sessMark)sessMark.visible=false;toast(clear?'Session point cleared':'Stand on the snow to set a session point');return}
+  P.session={x:P.p.x,z:P.p.z,yaw:P.yaw};if(!sessMark){sessMark=new THREE.Group();const pole=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,2.2,6),new THREE.MeshStandardMaterial({color:0xdddddd}));pole.position.y=1.1;
+    const fl=new THREE.Mesh(new THREE.PlaneGeometry(.9,.55),new THREE.MeshStandardMaterial({color:0xff5a1f,side:THREE.DoubleSide,emissive:0x5a1800}));fl.position.set(.45,1.9,0);sessMark.add(pole,fl);scene.add(sessMark)}
+  sessMark.position.set(P.p.x+Math.cos(P.yaw)*1.5,world.H(P.p.x,P.p.z),P.p.z-Math.sin(P.yaw)*1.5);sessMark.visible=true;toast('Session point set · '+bindLabel('respawn')+' brings you back here · Shift+'+bindLabel('session')+' clears it')}
 function crash(why){if(state==='ride'&&window.MUSIC&&MUSIC.chime)MUSIC.chime();
   if(state!=='ride')return;P.crashes=(P.crashes||0)+1;state='crash';P.crashSide=P.lean<0?-1:1;P.crashT=0;P.whyCrash=why;thud(16);P.parkSet.clear();P.combo=0;P.man=false;P.carveChain=0;tracks.cut();
   flash(.75);$('crashMsg').textContent=why;$('crashMsg').classList.add('on');
 }
 function respawn(manual){
   $('crashMsg').classList.remove('on');
+  P.grind=null;if(P.session&&mode==='fixed'&&!RACE){const S=P.session;placeAt(S.x,S.z,S.yaw,0);state='ride';flash(.5);return}
   const s=P.safe.length>8?P.safe[P.safe.length-9]:P.safe[0];
   if(s)placeAt(s.x,s.z,s.yaw,0);else placeAt(world.spawn.x,world.spawn.z,world.spawn.yaw,0);
   state='ride';flash(.5);
@@ -618,7 +647,7 @@ const CH=[
   // exploring
   ['lift','Ride a chairlift'],['tbar','Ride a T-bar'],
   // races and garage
-  ['bikes','Ride all five: ski bike, skis, snowboard, scooter and snowskate'],['skitrick','Land a daffy on skis'],['boardtrick','Land a shifty on a snowboard'],['ollie','Ollie the snowskate (hold and release jump)'],['barspin','Land a barspin on the snow scooter'],['superman','Land a superman on the ski bike or scooter'],['iron','Land an iron cross on skis'],['grab','Hold a snowboard grab for a full second'],['kickflip','Land a kickflip, heelflip or varial on the snowskate'],['shove','Land a shove-it on the snowskate'],
+  ['bikes','Ride all five: ski bike, skis, snowboard, scooter and snowskate'],['skitrick','Land a daffy on skis'],['boardtrick','Land a shifty on a snowboard'],['ollie','Ollie the snowskate (hold and release jump)'],['rail','Slide a rail or box in a terrain park'],['rail2','Hold a rail slide for 2 seconds'],['barspin','Land a barspin on the snow scooter'],['superman','Land a superman on the ski bike or scooter'],['iron','Land an iron cross on skis'],['grab','Hold a snowboard grab for a full second'],['kickflip','Land a kickflip, heelflip or varial on the snowskate'],['shove','Land a shove-it on the snowskate'],
   ['gold','Win a gold medal in a race'],['golds','Win gold in 4 different races'],['tune','Change your setup at Yelo Shak Tuning'],
   // this resort
   [rid('runs10'),'Ride 10 different runs top to bottom'],[rid('runs25'),'Ride '+Math.min(25,RUNS.length)+' different runs top to bottom'],[rid('runsall'),'Ride every run at '+RES.name+' ('+RUNS.length+')'],

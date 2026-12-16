@@ -90,3 +90,7 @@ Open it from the title screen (✏️ Resort designer) or go to designer.html.
 - **Run generator** (rungen.js): lays out runs from every lift top down to the lift bases, so the whole network links up. Choose runs per lift and the mix.
 - **Stats** show vertical, lifts, runs by colour and the longest run, plus warnings for anything that doesn't link back to a lift.
 - **Ride it** loads your resort in the game. Designs are saved in your browser (My designs) and can be exported and imported as files. Designer resorts can't be hosted in multiplayer yet.
+
+## Park jibs and session points
+Every terrain park now has a jib lane beside the jumps: boxes, flat rails, down rails and kinked rails, each with a small on-ramp. Ride up the ramp or jump onto one to slide it, steer to keep your balance, and press jump to pop off. Resorts without a park get one on a mellow run near the main village.
+Press K to drop a session point; R (and crashing) then brings you back to it so you can lap a feature. Shift+K clears it. In VR it's in the Y menu.

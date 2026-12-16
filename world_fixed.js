@@ -81,6 +81,8 @@ class FixedWorld{
       for(let j=1;j<nz-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;if(this.pd[k]>26)continue;
         const b=(4*t[k]+2*(t[k-1]+t[k+1]+t[k-nx]+t[k+nx])+t[k-nx-1]+t[k-nx+1]+t[k+nx-1]+t[k+nx+1])/16,w=this.pd[k]<18?1:1-(this.pd[k]-18)/8;h[k]=t[k]+(b-t[k])*w}
       await sleep()}}
+    // no park on this mountain? make one on a mellow blue near the main village
+    if(!Object.keys(PARKS).length&&!RES.noPark)this.autoPark();
     // kickers
     this.kickers=[];let gid=0;
     for(const pid in PARKS){const pk=this.paths[pid];PARKS[pid].forEach(([s,h,len,hw,size])=>{
@@ -92,7 +94,9 @@ class FixedWorld{
       const wc=(w0+w1)/2;this.moguls.push({x:(x0+x1)/2-dz*wc,z:(z0+z1)/2+dx*wc,dx,dz,hl:L/2,hw:(w1-w0)/2,A,seed:id,run:id})};
     for(const a of RES.moguls||[])mf(...a);
     this.Hbase=(x,z)=>this.gridH(x,z);this.roofIdx=new Map();this.H=(x,z)=>{const g=this.gridH(x,z)+this.K(x,z);if(!this.roofIdx.size)return g;const r=this.roofH(x,z);return r>g?r:g};this.relief=(x,z)=>this.mog(x,z);
+    this.buildRails(gid);
     for(const k of this.kickers)this.group.add(makeKickerMesh(k,this.H,this.Hbase));
+    if(this.rails.length)this.group.add(makeRailMesh(this.rails,this.Hbase));
     for(const m of this.moguls)this.group.add(makeMogulMesh(m,this));
     progress(.88);await sleep();
     this.buildProps();
@@ -104,6 +108,29 @@ class FixedWorld{
   gridH(x,z){const{nx,nz,x0,z0,res}=FX;let fx=(x-x0)/res,fz=(z-z0)/res;fx=fx<0?0:fx>nx-1.001?nx-1.001:fx;fz=fz<0?0:fz>nz-1.001?nz-1.001:fz;
     const i=fx|0,j=fz|0,u=fx-i,w=fz-j,k=j*nx+i,H=this.h;const a=H[k],b=H[k+1],c=H[k+nx],d=H[k+nx+1];return a+(b-a)*u+((c+(d-c)*u)-(a+(b-a)*u))*w}
   cell(x,z){const{nx,nz,x0,z0,res}=FX;return clamp(Math.round((z-z0)/res),0,nz-1)*nx+clamp(Math.round((x-x0)/res),0,nx-1)}
+  autoPark(){const v=VILLAGES[0]||{x:0,z:0};let best=null;
+    for(const run of RUNS){if(run.diff!=='blue'&&run.diff!=='green'&&!/park/i.test(run.name)||run.kind!=='piste'&&run.kind!=='park')continue;const pa=this.paths[run.id];if(!pa||pa.len<380||pa.len>1800)continue;
+      const drop=pa.hs[0]-pa.hs[pa.n],sl=drop/pa.len;if(sl<.08||sl>.3)continue;const d=Math.min(Math.hypot(pa.xs[pa.n]-v.x,pa.zs[pa.n]-v.z),Math.hypot(pa.xs[0]-v.x,pa.zs[0]-v.z));
+      const sc=d+Math.abs(sl-.16)*3000-(/park/i.test(run.name)?5000:0);if(!best||sc<best.sc)best={sc,run,pa}}
+    if(!best)return;const L=best.pa.len,ks=[[.22,1.5,9,3.5,'S'],[.42,2.1,11,4,'M'],[.62,2.8,13,4.5,'L'],[.82,3.4,15,5,'XL']];PARKS[best.run.id]=ks.map(([f,...r])=>[Math.round(L*f),...r]);
+    best.run.park=true;this.autoParkRun=best.run}
+  // jib lane beside the kicker line: boxes, flat rails and down rails, each with a little on-ramp
+  buildRails(gid){this.rails=[];let rid=0;
+    for(const pid in PARKS){const pa=this.paths[pid];if(!pa)continue;const ks=PARKS[pid].map(k=>k[0]),run=pa.run,side=(+pid%2)?1:-1,lane=Math.min(run.w/2-4,9)*side,kinds=['box','rail','down','box','rail','kink'];
+      let n=0;for(let s0=28;s0<pa.len-30&&n<10;s0+=50){if(ks.some(k=>Math.abs(k-s0)<22))continue;const kind=kinds[n++%kinds.length],len=kind==='box'?8:kind==='kink'?12:10;
+        const at=s=>{const i=clamp(Math.round(s/pa.len*pa.n),2,pa.n-2),dx=pa.xs[i+1]-pa.xs[i-1],dz=pa.zs[i+1]-pa.zs[i-1],L=Math.hypot(dx,dz)||1;return{x:pa.xs[i]-dz/L*lane,z:pa.zs[i]+dx/L*lane,dx:dx/L,dz:dz/L}};
+        const a=at(s0),b0=at(s0+len),dl=Math.hypot(b0.x-a.x,b0.z-a.z)||1,b={x:a.x+(b0.x-a.x)/dl*len,z:a.z+(b0.z-a.z)/dl*len};
+        const th=kind==='box'?.55:.8,ga=this.gridH(a.x,a.z),gb=this.gridH(b.x,b.z);
+        // a flat rail stays level-ish; a down rail follows the hill; a kinked one drops in the middle
+        let y0=ga+th,y1=kind==='down'?gb+th:Math.max(gb+th,y0-(ga-gb)*.35);
+        for(let q=0;q<=8;q++){const t=q/8,g=this.gridH(a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t),y=y0+(y1-y0)*t;if(y<g+.35){const up=g+.35-y;y0+=up;y1+=up}}
+        const r={id:rid++,park:+pid,kind,x0:a.x,z0:a.z,x1:b.x,z1:b.z,y0,y1,w:kind==='box'?.36:.06};
+        if(kind==='kink'){r.ym=y0-(y0-y1)*.15;r.y1=Math.min(y1,y0-1.2);const g=this.gridH(b.x,b.z);if(r.y1<g+.35)r.y1=g+.35}
+        this.rails.push(r);
+        // on-ramp: a small kicker whose lip meets the start of the feature
+        const rx=(b.x-a.x)/len,rz=(b.z-a.z)/len;this.kickers.push({id:gid++,park:+pid,x:a.x-rx*.4,z:a.z-rz*.4,dx:rx,dz:rz,h:Math.max(.3,y0-ga-.1),len:3.2,hw:r.w+.5,size:'jib',jib:true});
+        for(let u=-4;u<=len;u+=2)for(let q=-2;q<=2;q+=2)this.free[this.cell(a.x+rx*u-rz*q,a.z+rz*u+rx*q)]=1}}}
+  railTop(r,t){if(r.kind==='kink'){const tm=.45;return t<tm?r.y0+(r.ym-r.y0)*(t/tm):r.ym+(r.y1-r.ym)*((t-tm)/(1-tm))}return r.y0+(r.y1-r.y0)*t}
   K(x,z){let s=0;for(const k of this.kickers){const rx=x-k.x,rz=z-k.z;if(rx*rx+rz*rz>(k.len+8)**2)continue;
       const u=rx*k.dx+rz*k.dz;if(u>0||u<-k.len)continue;const w=Math.abs(-rx*k.dz+rz*k.dx);if(w>k.hw+1.5)continue;
       const t=(u+k.len)/k.len;s+=k.h*Math.pow(t,1.7)*(w<k.hw?1:1-ss((w-k.hw)/1.5))}return s}

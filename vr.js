@@ -55,10 +55,11 @@ const VR=(()=>{
       ...(window.MP&&MP.active?[{t:'Multiplayer: quick chat and voice',f:()=>mpMenu()}]:[]),
       {t:'Weather: '+(WX.pick==='auto'?'Today ('+WXK[WX.kind].name+')':WXK[WX.kind].name)+'  (A to change)',f:()=>{cycleWeather();try{wxUI()}catch(e){}buildItems();drawMenu()}},
       {t:'Vehicle: '+((VEHICLES.find(v=>v.id===(BUILD.vehicle||'bike'))||{}).name||'Ski bike')+'  (A to switch)',f:()=>{if(RACE||(window.MP&&MP.lms)){toast('Finish the race first');return}const i=VEHICLES.findIndex(v=>v.id===(BUILD.vehicle||'bike')),v=VEHICLES[(i+1)%VEHICLES.length];BUILD.vehicle=v.id;saveBuild();buildBikes();if(window.MP&&MP.onBuildChanged)MP.onBuildChanged();renderPauseVeh();buildItems();drawMenu()}},
-      {t:'Respawn',f:()=>{closeMenu();pause(false);if(RACE)startRace(RACE.R);else if(mode==='endless')startMode('endless');else respawn(true)}}];
+      {t:P.session?'Respawn (at your session point)':'Respawn',f:()=>{closeMenu();pause(false);if(RACE)startRace(RACE.R);else if(mode==='endless')startMode('endless');else respawn(true)}},
+      ...(mode==='fixed'?[{t:P.session?'Clear session point':'Set session point here',f:()=>{setSession(!!P.session);buildItems();drawMenu()}}]:[])];
       if(!canBars())items.push({t:'Steering: '+(bodyMode==='body'?'Turn and lean your body':'Thumbstick only'),f:()=>{bodyMode=bodyMode==='body'?'stick':'body';ss_('rl2-vrbody',bodyMode);buildItems();drawMenu()}});
       if(canBars())items.push({t:'Steering: '+(steerMode==='bars'?'Handlebars (twist controllers)':'Thumbstick'),f:()=>{steerMode=steerMode==='bars'?'stick':'bars';ss_('rl2-vrsteer',steerMode);buildItems();drawMenu()}});
-      items.splice(5,0,{t:'Recenter view (puts you on the bike)',f:()=>{needCenter=true;closeMenu();pause(false)}});items.push({t:'Comfort vignette: '+(vigOn?'On':'Off'),f:()=>{vigOn=!vigOn;ss_('rl2-vrvig',vigOn?'on':'off');buildItems();drawMenu()}});
+      items.splice(6,0,{t:'Recenter view (puts you on the bike)',f:()=>{needCenter=true;closeMenu();pause(false)}});items.push({t:'Comfort vignette: '+(vigOn?'On':'Off'),f:()=>{vigOn=!vigOn;ss_('rl2-vrvig',vigOn?'on':'off');buildItems();drawMenu()}});
       items.push({t:'Exit VR',f:exit})}
     else if(state==='over'){menuTitle='Run over';menuNote=$('crashMsg').textContent||'';items=[{t:'Ride again',f:()=>{closeMenu();startMode('endless')}},{t:'Exit VR',f:exit}]}
     else if(state==='title'){menuTitle='Ridgeline';menuNote='Pick a mountain on the screen after leaving VR, or ride the current one.';items=[{t:'Ride '+(RES.name||'the resort'),f:()=>{if(!fixedWorld||!fixedWorld.ready)return;closeMenu();startMode('fixed')}},{t:'Exit VR',f:exit}]}

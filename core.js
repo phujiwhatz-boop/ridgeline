@@ -184,9 +184,9 @@ function uKmh(kmh){return UNITS.imp?Math.round(kmh*.621371)+' mph':kmh+' km/h'}
 
 // ---------- key bindings (Settings → Keys): first key of each action can be changed; arrows stay as backups ----------
 const BIND_DEF={tuck:['KeyW','ArrowUp'],brake:['KeyS','ArrowDown'],left:['KeyA','ArrowLeft'],right:['KeyD','ArrowRight'],jump:['Space'],drift:['ShiftLeft','ShiftRight'],
-  whipL:['KeyQ'],whipR:['KeyE'],manual:['KeyF'],rewind:['KeyZ'],lift:['Enter'],respawn:['KeyR'],cam:['KeyC'],map:['KeyM'],help:['KeyH'],chat:['KeyT'],talk:['KeyV'],song:['KeyN']};
+  whipL:['KeyQ'],whipR:['KeyE'],manual:['KeyF'],rewind:['KeyZ'],lift:['Enter'],respawn:['KeyR'],cam:['KeyC'],map:['KeyM'],help:['KeyH'],chat:['KeyT'],talk:['KeyV'],song:['KeyN'],session:['KeyK']};
 const BIND_NAMES={tuck:'Push / tuck / front flip',brake:'Brake / backflip',left:'Turn / spin left',right:'Turn / spin right',jump:'Jump (hold to crouch)',drift:'Drift / trick modifier',
-  whipL:'Trick 1 (+ modifier: trick 3)',whipR:'Trick 2 (+ modifier: trick 4)',manual:'Manual',rewind:'Rewind',lift:'Ride lift / open garage',respawn:'Respawn / restart race',cam:'Change camera',map:'Trail map',help:'Controls',chat:'Chat',talk:'Push to talk',song:'Next song'};
+  whipL:'Trick 1 (+ modifier: trick 3)',whipR:'Trick 2 (+ modifier: trick 4)',manual:'Manual',rewind:'Rewind',lift:'Ride lift / open garage',respawn:'Respawn / restart race',cam:'Change camera',map:'Trail map',help:'Controls',chat:'Chat',talk:'Push to talk',song:'Next song',session:'Session point (Shift: clear)'};
 let BINDS=JSON.parse(JSON.stringify(BIND_DEF));
 try{const s=JSON.parse(localStorage.getItem('rl2-binds')||'{}');for(const a in s)if(BINDS[a]&&typeof s[a]==='string')BINDS[a][0]=s[a]}catch(e){}
 function saveBinds(){const o={};for(const a in BINDS)if(BINDS[a][0]!==BIND_DEF[a][0])o[a]=BINDS[a][0];try{localStorage.setItem('rl2-binds',JSON.stringify(o))}catch(e){}}

@@ -325,3 +325,17 @@ const BLD=(()=>{const wood=C(0x7a4b30),wood2=C(0x9c6b45),dark=C(0x3b2a20),stone=
   function tower(){const P=[],h=16;for(const[x,z]of[[-1.2,-1.2],[1.2,-1.2],[-1.2,1.2],[1.2,1.2]])P.push({g:UNIT_CYL,m:M4(x*.6,h/2,z*.6,z*.04,0,-x*.04,.09,h,.09),c:metal});for(let y=3;y<h;y+=3)B(P,0,y,0,1.8-y*.05,.08,1.8-y*.05,metal);
     B(P,0,h+.6,0,1.4,1.2,1.4,white);P.push({g:UNIT_CYL,m:M4(0,h+3.2,0,0,0,0,.05,4,.05),c:metal});return{g:mergeParts(P),w:2,d:2,h,flat:false,r:1.4}}
   return{lodge,condo,aframe,patrol,restaurant,shed,kiosk,tower}})();
+
+// ---------- park jibs: boxes, rails, down rails and kinked rails, all in one mesh ----------
+function makeRailMesh(rails,Hb){const P=[],steel=C(0xc9ced6),yel=C(0xf2c230),blu=C(0x2d6fd6),post=C(0x5c636b);
+  for(const r of rails){const dx=r.x1-r.x0,dz=r.z1-r.z0,L=Math.hypot(dx,dz),yaw=Math.atan2(dx,dz);
+    const top=t=>r.kind==='kink'?(t<.45?r.y0+(r.ym-r.y0)*(t/.45):r.ym+(r.y1-r.ym)*((t-.45)/.55)):r.y0+(r.y1-r.y0)*t;
+    const segs=r.kind==='kink'?[[0,.45],[.45,1]]:[[0,1]];
+    for(const[a,b]of segs){const xa=r.x0+dx*a,za=r.z0+dz*a,xb=r.x0+dx*b,zb=r.z0+dz*b,ya=top(a),yb=top(b),l=Math.hypot(xb-xa,yb-ya,zb-za),pitch=Math.atan2(ya-yb,Math.hypot(xb-xa,zb-za));
+      const m=new THREE.Matrix4().compose(V3((xa+xb)/2,(ya+yb)/2,(za+zb)/2),new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch,yaw,0,'YXZ')),V3(1,1,1));
+      if(r.kind==='box'){P.push({g:UNIT_BOX,m:m.clone().multiply(M4(0,-.12,0,0,0,0,.72,.24,l)),c:steel});
+        // box body down to the snow
+        const g0=Math.min(Hb(xa,za),Hb(xb,zb));P.push({g:UNIT_BOX,m:new THREE.Matrix4().compose(V3((xa+xb)/2,(Math.min(ya,yb)-.24+g0-.3)/2,(za+zb)/2),new THREE.Quaternion().setFromEuler(new THREE.Euler(0,yaw,0)),V3(.7,Math.max(.1,Math.min(ya,yb)-.24-g0+.3),l)),c:blu})}
+      else P.push({g:UNIT_CYL,m:m.clone().multiply(M4(0,-.06,0,Math.PI/2,0,0,.06,l,.06)),c:yel})}
+    if(r.kind!=='box')for(let t=.08;t<=.95;t+=.28){const x=r.x0+dx*t,z=r.z0+dz*t,g=Hb(x,z),y=top(t);P.push({g:UNIT_CYL,m:M4(x,(y-.1+g-.2)/2,z,0,0,0,.05,Math.max(.1,y-.1-g+.2),.05),c:post},{g:UNIT_BOX,m:M4(x,g-.05,z,0,yaw,0,.7,.12,.35),c:post})}}
+  const m=new THREE.Mesh(mergeParts(P),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.35,metalness:.4}));m.castShadow=true;m.receiveShadow=true;return m}
