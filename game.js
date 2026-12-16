@@ -148,7 +148,7 @@ function suspStep(dt,spd){
 let npcs=[];
 // other riders on the hill: each vehicle is built once, posed, and merged into a single mesh so dozens cost almost nothing
 let NPC_GEOS=null;
-function bakeRider(b,crouch){const old=BUILD;BUILD=Object.assign({},old,b);let B;try{B=makeBike(false)}finally{BUILD=old}
+function bakeRider(b,crouch){const old=BUILD;BUILD=Object.assign({},old,{rider:null},b);let B;try{B=makeBike(false)}finally{BUILD=old}
   poseBike(B,{cf:B.restF,cr:B.restR,frameY:0,framePitch:0,steer:0,whip:0,crouch,lean:0,absorb:0,skiF:0,skiR:0});B.root.updateMatrixWorld(true);
   const parts=[];B.root.traverse(o=>{let v=true;for(let p=o;p;p=p.parent)if(!p.visible){v=false;break}if(o.isMesh&&v&&o.geometry)parts.push({g:o.geometry,m:o.matrixWorld.clone(),c:(o.material.color||new THREE.Color(1,1,1)).clone()})});
   return mergeParts(parts)}

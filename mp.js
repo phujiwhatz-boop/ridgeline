@@ -3,7 +3,7 @@
 // Peer-to-peer over WebRTC (PeerJS). The host's browser is the hub: everyone sends their state to the host,
 // the host sends everyone's state back. No game server needed; PeerJS's free broker only introduces the browsers.
 (function(){
-const PFX='ridgeline-skibike-v1-',MP_VER='10.36';
+const PFX='ridgeline-skibike-v1-',MP_VER='10.37';
 const MAXP=8,SEND_HZ=15,INTERP=.12;
 const Q=new URLSearchParams(location.search);
 // for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
@@ -25,8 +25,8 @@ let myName='';try{myName=localStorage.getItem('rl2-name')||''}catch(e){}
 
 // ---------- helpers ----------
 function hostNow(){return performance.now()+MP.clockOff}
-function myBuild(){return{vehicle:BUILD.vehicle,frame:BUILD.frame,fork:BUILD.fork,shock:BUILD.shock,skis:BUILD.skis,board:BUILD.board,bars:BUILD.bars,livery:BUILD.livery,outfit:BUILD.outfit,frameCol:BUILD.frameCol,accentCol:BUILD.accentCol}}
-function withBuild(b,fn){const old=BUILD;BUILD=Object.assign({},old,b||{});try{return fn()}finally{BUILD=old}}
+function myBuild(){return{vehicle:BUILD.vehicle,frame:BUILD.frame,fork:BUILD.fork,shock:BUILD.shock,skis:BUILD.skis,board:BUILD.board,bars:BUILD.bars,livery:BUILD.livery,outfit:BUILD.outfit,frameCol:BUILD.frameCol,accentCol:BUILD.accentCol,rider:BUILD.rider||null}}
+function withBuild(b,fn){const old=BUILD;BUILD=Object.assign({},old,b||{},{rider:(b&&b.rider)||null});try{return fn()}finally{BUILD=old}}
 const rq=new THREE.Quaternion();
 function myState(){
   if(!(state==='ride'||state==='crash'||state==='lift'||state==='paused'||state==='raceDone'||state==='map'))return null;

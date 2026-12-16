@@ -54,6 +54,11 @@ const OUTFITS=[
   {id:'sun',name:'Sunburst',jacket:'#f2b33d',pants:'#2b2f3a',helmet:'#ff5a1f'},
   {id:'ice',name:'Ice',jacket:'#dfe9f2',pants:'#2a4b6e',helmet:'#2a4b6e'},
 ];
+// rider look: a preset outfit, with any custom choices from the garage's Rider tab on top
+const RIDER_DEF={gloves:'#1d2026',boots:'#2a2e36',lens:'#ffa53a',skin:'#e0b08e',pack:'#2c3036',hat:'helmet',packOn:true};
+const LENSES=[['Amber','#ffa53a'],['Blue mirror','#3f7fe0'],['Green','#3fbf7a'],['Silver','#c8d0d8'],['Rose','#ff6f91'],['Smoke','#2a2c30']];
+const SKINS=['#f3d2bd','#e0b08e','#c68c63','#a46a43','#7a4a2c','#4e2f1d'];
+function riderLook(b){b=b||BUILD;const P=OUTFITS.find(o=>o.id===b.outfit)||OUTFITS[0];return Object.assign({},RIDER_DEF,P,b.rider||{})}
 const VEHICLES=[
   {id:'bike',name:'Ski bike',desc:'TNGNT-style ski bike with front and rear suspension. Fast, stable, eats bumps.'},
   {id:'scoot',name:'Snow scooter',desc:'Eretic-style snowscoot: a stunt scooter on two short skis. Light, quick, barspins and tailwhips. No suspension.'},
@@ -171,7 +176,7 @@ function finishRider(B){const R=B.R;if(!R)return;if(!B.joints){B.joints=[];const
 function setSeg(m,a,b,r0){const d=tmpB.copy(b).sub(a),l=d.length();m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(UP,d.normalize());m.scale.set(r0,l,r0)}
 const tmpB=V3();
 function makeBike(fp=false){
-  const S=bikeStats(),L=LIVERIES.find(l=>l.id===BUILD.livery)||LIVERIES[0],O=OUTFITS.find(o=>o.id===BUILD.outfit)||OUTFITS[0];
+  const S=bikeStats(),L=LIVERIES.find(l=>l.id===BUILD.livery)||LIVERIES[0],O=riderLook();
   const frameC=C(BUILD.frameCol||L.frame),accC=C(BUILD.accentCol||L.accent),skiC=C(L.ski);
   // materials: glossy clear-coated paint, anodised and polished metal, rubber, matte fabric; all pick up a soft sky reflection
   const env=vehEnv();
@@ -180,8 +185,8 @@ function makeBike(fp=false){
   const mFrame=paint(frameC),mAcc=paint(accC,.34),mBlack=mat(C(0x1a1c20),.42,.45),mGold=mat(C(0xd9a441),.22,.85),mBar=mat(C(0x2b2f36),.3,.8),
     mSki=paint(skiC,.3),mBase=mat(C(0x0d0e10),.55,.1),mRub=mat(C(0x141518),.92,0),mSteel=mat(C(0xb9c1ca),.2,.92),mChrome=mat(C(0xe8ecf0),.08,1),mAlu=mat(C(0x9aa2ab),.32,.85),
     mSpring=mat(frameC.clone().lerp(C(0xffd23a),.65),.3,.55),mBlue=mat(C(0x2b6fe0),.25,.8),
-    mJacket=mat(C(O.jacket),.82,0,{envMapIntensity:.25}),mPants=mat(C(O.pants),.88,0,{envMapIntensity:.2}),mGlove=mat(C(0x1d2026),.75,0,{envMapIntensity:.3}),
-    mHelmet=paint(C(O.helmet),.3),mGog=mat(C(0xffa53a),.05,.9,{envMapIntensity:1.6}),mBoot=mat(C(0x2a2e36),.55,.1),mTrim=mat(C(O.jacket).lerp(C(0xffffff),.55),.7,0,{envMapIntensity:.25}),mSkin=mat(C(0xe0b08e),.65,0,{envMapIntensity:.15}),mGaiter=mat(C(O.pants).lerp(C(0x555a63),.4),.9,0,{envMapIntensity:.15}),mPack=mat(C(0x2c3036),.8,0,{envMapIntensity:.2});
+    mJacket=mat(C(O.jacket),.82,0,{envMapIntensity:.25}),mPants=mat(C(O.pants),.88,0,{envMapIntensity:.2}),mGlove=mat(C(O.gloves),.75,0,{envMapIntensity:.3}),
+    mHelmet=O.hat==='beanie'?mat(C(O.helmet),.95,0,{envMapIntensity:.15}):paint(C(O.helmet),.3),mGog=mat(C(O.lens),.05,.9,{envMapIntensity:1.6}),mBoot=mat(C(O.boots),.55,.1),mTrim=mat(C(O.jacket).lerp(C(0xffffff),.55),.7,0,{envMapIntensity:.25}),mSkin=mat(C(O.skin),.65,0,{envMapIntensity:.15}),mGaiter=mat(C(O.pants).lerp(C(0x555a63),.4),.9,0,{envMapIntensity:.15}),mPack=mat(C(O.pack),.8,0,{envMapIntensity:.2});
   const root=new THREE.Group(),tiltG=new THREE.Group(),inner=new THREE.Group(),whipG=new THREE.Group(),frameG=new THREE.Group(),swingG=new THREE.Group(),steerG=new THREE.Group(),lowersG=new THREE.Group(),body=new THREE.Group();
   root.add(tiltG);tiltG.position.set(0,0,1.05);tiltG.add(inner);inner.position.set(0,0,-1.05);inner.add(whipG,body);
   const BAR=V3(0,1.06,-.34);whipG.position.copy(BAR);whipG.add(frameG);frameG.position.copy(BAR).negate();
@@ -288,16 +293,21 @@ function makeBike(fp=false){
   // chest: collar, zip, chest pocket, shoulder seam trim and a small backpack
   {const c=R.chest;body.add(c);const am=(g,m,p,r)=>{const o=new THREE.Mesh(g,m);o.position.copy(p);if(r)o.rotation.set(...r);o.castShadow=true;c.add(o);return o};
     am(new THREE.TorusGeometry(.075,.025,8,18),mTrim,V3(0,.1,-.01),[Math.PI/2,0,0]);am(new THREE.BoxGeometry(.012,.3,.008),mBlack,V3(0,-.06,-.165),[.12,0,0]);
-    am(new THREE.BoxGeometry(.07,.05,.01),mTrim,V3(.08,.0,-.16),[.12,0,0]);am(rbox(.26,.3,.1,.04),mPack,V3(0,-.06,.17),[-.08,0,0]);am(new THREE.BoxGeometry(.2,.03,.012),mTrim,V3(0,-.02,.225),[-.08,0,0]);
-    for(const s of[-1,1])am(new THREE.BoxGeometry(.03,.32,.012),mBlack,V3(s*.08,-.02,.115),[-.15,0,0])}
+    am(new THREE.BoxGeometry(.07,.05,.01),mTrim,V3(.08,.0,-.16),[.12,0,0]);if(O.packOn){am(rbox(.26,.3,.1,.04),mPack,V3(0,-.06,.17),[-.08,0,0]);am(new THREE.BoxGeometry(.2,.03,.012),mTrim,V3(0,-.02,.225),[-.08,0,0]);
+    for(const s of[-1,1])am(new THREE.BoxGeometry(.03,.32,.012),mBlack,V3(s*.08,-.02,.115),[-.15,0,0])}}
   // helmet with goggles, strap, vents and a neck gaiter
   {const H=R.head,am=(g,m,p,r,sc)=>{const o=new THREE.Mesh(g,m);o.position.copy(p);if(r)o.rotation.set(...r);if(sc)o.scale.copy(sc);o.castShadow=true;H.add(o);return o};
-    am(new THREE.SphereGeometry(.152,24,14,0,Math.PI*2,0,Math.PI*.62),mHelmet,V3(0,-.005,0));am(new THREE.SphereGeometry(.128,18,12),mSkin,V3(0,-.035,.004),null,V3(.95,1,.97));
-    for(const x of[-.05,0,.05])am(new THREE.BoxGeometry(.02,.012,.09),mBlack,V3(x,.148,.02),[.1,0,0]);
-    am(new THREE.TorusGeometry(.148,.013,6,28),mAcc,V3(0,-.03,.005),[Math.PI/2-.08,0,0]);
+    am(new THREE.SphereGeometry(.128,18,12),mSkin,V3(0,-.035,.004),null,V3(.95,1,.97));
+    if(O.hat==='beanie'){// knit beanie: snug crown, ribbed cuff and a pom-pom
+      am(new THREE.SphereGeometry(.139,22,14,0,Math.PI*2,0,Math.PI*.58),mHelmet,V3(0,-.005,0),null,V3(1,1.08,1));
+      am(new THREE.CylinderGeometry(.143,.141,.06,24,1,true),mHelmet,V3(0,.03,0));const mRib=mat(C(O.helmet).multiplyScalar(.72),.95,0,{envMapIntensity:.1});for(let k=0;k<18;k++){const a=k/18*Math.PI*2;am(new THREE.BoxGeometry(.012,.058,.008),mRib,V3(Math.sin(a)*.144,.03,Math.cos(a)*.144),[0,a,0])}
+      am(new THREE.IcosahedronGeometry(.045,1),mat(C(O.helmet).lerp(C(0xffffff),.35),.98,0,{envMapIntensity:.1}),V3(0,.165,0))}
+    else{am(new THREE.SphereGeometry(.152,24,14,0,Math.PI*2,0,Math.PI*.62),mHelmet,V3(0,-.005,0));
+      for(const x of[-.05,0,.05])am(new THREE.BoxGeometry(.02,.012,.09),mBlack,V3(x,.148,.02),[.1,0,0]);
+      am(new THREE.TorusGeometry(.148,.013,6,28),mAcc,V3(0,-.03,.005),[Math.PI/2-.08,0,0]);}
     am(new THREE.CylinderGeometry(.155,.155,.07,24,1,true,-1.05,2.1),mBlack,V3(0,-.03,.005),[0,Math.PI,0]);
     am(new THREE.CylinderGeometry(.16,.16,.058,24,1,true,-.95,1.9),mGog,V3(0,-.03,.005),[0,Math.PI,0]);
-    for(const s of[-1,1])am(new THREE.SphereGeometry(.035,10,8),mHelmet,V3(s*.14,-.07,.01),null,V3(.6,1,1));
+    if(O.hat!=='beanie')for(const s of[-1,1])am(new THREE.SphereGeometry(.035,10,8),mHelmet,V3(s*.14,-.07,.01),null,V3(.6,1,1));
     am(new THREE.CylinderGeometry(.085,.075,.08,18),mGaiter,V3(0,-.15,.0))}
   body.add(R.head);
   const Bk={spring,mats:{mChrome,mAlu,mRub,mSteel,mBlack,mFrame,mAcc,mSki,mBar,mBlue},root,tiltG,inner,whipG,frameG,swingG,steerG,lowersG,frontSki,rearSki,body,R,shock,shockBody,SH_A,SH_B_local,PIV,BAR,BB,S,fp,bars,kind:S.kind,

@@ -30,7 +30,21 @@ function renderGarageUI(){
     for(const[k,lab]of[['frameCol','Frame colour'],['accentCol','Accent colour']]){const lb=document.createElement('label');lb.textContent=lab;const i=document.createElement('input');i.type='color';
       const Lv=LIVERIES.find(l=>l.id===BUILD.livery)||LIVERIES[0];i.value=BUILD[k]||(k==='frameCol'?Lv.frame:Lv.accent);i.oninput=()=>{BUILD[k]=i.value;changed(true)};lb.append(i);row.append(lb)}
     L.append(row)}
-  else OUTFITS.forEach(o=>card(BUILD.outfit===o.id,o.name,'',()=>{BUILD.outfit=o.id;changed()},`linear-gradient(135deg,${o.jacket} 60%,${o.pants} 60%)`));
+  else{const cust=BUILD.rider&&Object.keys(BUILD.rider).length;
+    OUTFITS.forEach(o=>card(BUILD.outfit===o.id&&!cust,o.name,cust&&BUILD.outfit===o.id?'Base for your custom look':'',()=>{BUILD.outfit=o.id;BUILD.rider=null;changed()},`linear-gradient(135deg,${o.jacket} 60%,${o.pants} 60%)`));
+    const O=riderLook(),set=(k,v,keep)=>{BUILD.rider=Object.assign({},BUILD.rider||{},{[k]:v});changed(keep)};
+    const head=t=>{const h=document.createElement('div');h.className='gsub';h.textContent=t;L.append(h)};
+    head('Colours');const row=document.createElement('div');row.className='gcol';
+    for(const[k,lab]of[['jacket','Jacket'],['pants','Pants'],['helmet',O.hat==='beanie'?'Beanie':'Helmet'],['gloves','Gloves'],['boots','Boots'],['pack','Backpack']]){if(k==='pack'&&!O.packOn)continue;
+      const lb=document.createElement('label');lb.textContent=lab;const i=document.createElement('input');i.type='color';i.value=O[k];i.oninput=()=>set(k,i.value,true);lb.append(i);row.append(lb)}
+    L.append(row);
+    const chips=(title,list,cur,fn)=>{head(title);const r=document.createElement('div');r.className='gchips';
+      list.forEach(([lab,val,sw])=>{const b=document.createElement('button');b.className='chip'+(cur===val?' on':'');if(sw){const s=document.createElement('i');s.style.background=sw;b.append(s)}if(lab)b.append(document.createTextNode(lab));b.title=lab||val;b.onclick=()=>fn(val);r.append(b)});L.append(r)};
+    chips('Headwear',[['Helmet','helmet'],['Beanie','beanie']],O.hat,v=>set('hat',v));
+    chips('Goggle lens',LENSES.map(([n,c])=>[n,c,c]),O.lens,v=>set('lens',v));
+    chips('Skin tone',SKINS.map(c=>['',c,c]),O.skin,v=>set('skin',v));
+    chips('Backpack',[['On',true],['Off',false]],O.packOn,v=>set('packOn',v));
+    if(cust){const b=document.createElement('button');b.className='btn alt';b.style.marginTop='10px';b.textContent='Reset to preset';b.onclick=()=>{BUILD.rider=null;changed()};L.append(b)}}
   const S=$('garStats');S.innerHTML='';statBars().forEach(([n,v])=>{const d=document.createElement('div');const l=document.createElement('span');l.textContent=n;const bar=document.createElement('i');const f=document.createElement('u');f.style.width=Math.round(v*100)+'%';bar.append(f);d.append(l,bar);S.append(d)});
   {const v=BUILD.vehicle||'bike';$('garName').textContent=v==='bike'?`${part('frame').name} · ${part('skis').name}`:VEHICLES.find(q=>q.id===v).name}
 }
