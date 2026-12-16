@@ -619,7 +619,10 @@ function toggleMap(){
 }
 // ---------- menus / modes ----------
 let prevState='ride';
-function pause(on){if(on){state='paused';show('pause');$('pGarage').hidden=mode==='fixed';$('pQuitRace').hidden=!RACE;wxUI()}else{state='ride';show(null)}}
+function renderPauseVeh(){const vb=$('pVeh');if(!vb)return;vb.innerHTML='';const lock=!!RACE||(window.MP&&MP.lms);
+  for(const v of VEHICLES){const b=document.createElement('button');b.className='chip'+((BUILD.vehicle||'bike')===v.id?' on':'');b.textContent=v.name;b.title=lock?'Finish the race first':v.desc;b.disabled=lock;
+    b.onclick=()=>{if(BUILD.vehicle===v.id)return;BUILD.vehicle=v.id;saveBuild();buildBikes();if(window.MP&&MP.onBuildChanged)MP.onBuildChanged();toast('Switched to '+v.name);renderPauseVeh()};vb.append(b)}}
+function pause(on){if(on){state='paused';show('pause');renderPauseVeh();$('pGarage').hidden=mode==='fixed';$('pQuitRace').hidden=!RACE;wxUI()}else{state='ride';show(null)}}
 function toggleHelp(){if(state==='help'){state=prevState;show(prevState==='title'?'title':prevState==='paused'?'pause':null);return}prevState=state;state='help';show('help')}
 function syncOpts(){const c=camMode==='fp'?'First person':'Chase',q=QUALITY.high?'High':'Low';for(const id of['optCam','pCam'])$(id).lastChild.textContent=c;for(const id of['optQ','pQ'])$(id).lastChild.textContent=q}
 function toggleQ(){QUALITY.high=!QUALITY.high;try{localStorage.setItem('rl2-q',QUALITY.high?'high':'low')}catch(e){}
