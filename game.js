@@ -64,6 +64,9 @@ const tracks=new Tracks();
 let trackAcc=0;
 
 // ---------- audio ----------
+let SFX_ON=true;try{SFX_ON=localStorage.getItem('rl2-sfx')!=='off'}catch(e){}
+function toggleSfx(){SFX_ON=!SFX_ON;try{localStorage.setItem('rl2-sfx',SFX_ON?'on':'off')}catch(e){}if(ac){SFX_ON?ac.resume():ac.suspend()}syncSfx();toast('Sound effects '+(SFX_ON?'on':'off'))}
+function syncSfx(){for(const id of['optSfx','pSfx']){const e=$(id);if(e)e.textContent='Sound effects: '+(SFX_ON?'On':'Off')}}
 let ac=null,windG,windF,hissG,scrapeG,scrapeF,noiseBuf;
 function initAudio(){if(ac)return;try{
   ac=new (window.AudioContext||window.webkitAudioContext)();
@@ -524,7 +527,7 @@ function hud(dt){
   miniT-=dt;if(miniT<=0){miniT=.1;drawMini()}
 }
 function drawMini(){
-  const cv=$('mini'),x=cv.getContext('2d'),S=cv.width;x.clearRect(0,0,S,S);
+  if(!miniOn)return;const cv=$('mini'),x=cv.getContext('2d'),S=cv.width;x.clearRect(0,0,S,S);
   if(mode!=='fixed'||!mapImg){x.fillStyle='#e8eef6';x.fillRect(0,0,S,S);x.fillStyle='#ff5a1f';x.beginPath();x.arc(S/2,S/2,10,0,TAU);x.fill();return}
   const span=700/MAPS*2,sx=(P.p.x-FX.x0)/MAPS*2-span/2,sz=(P.p.z-FX.z0)/MAPS*2-span/2;
   x.save();x.beginPath();x.arc(S/2,S/2,S/2,0,TAU);x.clip();x.fillStyle='#e8eef6';x.fillRect(0,0,S,S);
@@ -633,11 +636,15 @@ $('pHelp').onclick=()=>toggleHelp();$('optHelp').onclick=()=>toggleHelp();$('hel
 $('pCam').onclick=$('optCam').onclick=()=>toggleCam();
 $('pQ').onclick=$('optQ').onclick=()=>toggleQ();
 $('pQuit').onclick=()=>{endRace();toTitle()};
+$('pSfx').onclick=$('optSfx').onclick=toggleSfx;syncSfx();
 $('pGarage').onclick=()=>openGarage('pause');$('pSettings').onclick=()=>{state='settings';show('settings');wxUI();syncNavOpts()};$('setBack').onclick=()=>{state='paused';show('pause')};
 function syncNavOpts(){if(window.MP)$('pShareLift').textContent='Ride lifts with friends: '+(MP.share?'On':'Off');for(const id of['pUnits','optUnits'])$(id).textContent='Units: '+(UNITS.imp?'Imperial':'Metric');$('pMouse').textContent='Mouse look: '+(mouseOn?'On':'Off');$('pMiniRot').textContent='Minimap: '+(miniRot?'Turns with you':'North up')}
 $('pMouse').onclick=()=>{mouseOn=!mouseOn;try{localStorage.setItem('rl2-mouse',mouseOn?'on':'off')}catch(e){}if(!mouseOn&&document.exitPointerLock)document.exitPointerLock();syncNavOpts()};
 $('pUnits').onclick=$('optUnits').onclick=()=>{UNITS.imp=!UNITS.imp;try{localStorage.setItem('rl2-units',UNITS.imp?'imp':'met')}catch(e){}syncNavOpts();renderCh();wxUI()};
 $('pShareLift').onclick=()=>{MP.share=!MP.share;try{localStorage.setItem('rl2-sharelift',MP.share?'on':'off')}catch(e){}syncNavOpts()};
+let miniOn=true;try{miniOn=localStorage.getItem('rl2-mini')!=='off'}catch(e){}
+function syncMini(){$('mini').style.display=miniOn?'':'none';$('pMiniOn').textContent='Minimap: '+(miniOn?'Shown':'Hidden')}
+$('pMiniOn').onclick=()=>{miniOn=!miniOn;try{localStorage.setItem('rl2-mini',miniOn?'on':'off')}catch(e){}syncMini()};syncMini();
 $('pMiniRot').onclick=()=>{miniRot=!miniRot;try{localStorage.setItem('rl2-minirot',miniRot?'1':'0')}catch(e){}syncNavOpts()};setTimeout(syncNavOpts,0);$('wxChip').onclick=()=>cycleWeather();$('pWx').onclick=()=>cycleWeather();
 $('pNewDay').onclick=()=>{newDay();tracks.clear();pause(false);toast('New day: '+WXK[WX.kind].name+' · '+uDepth(WX.depth)+' off piste')};
 $('pQuitRace').onclick=()=>{endRace();pause(false);toast('Race abandoned')};$('garDone').onclick=()=>closeGarage();
@@ -650,7 +657,7 @@ $('goFixed').onclick=()=>startMode('fixed');$('goEndless').onclick=()=>startMode
 function toTitle(){endRace();state='title';show('title');if(fixedWorld&&fixedWorld.ready)useWorld(fixedWorld);npcs.forEach(n=>scene.remove(n.mesh));npcs=[];crowd.forEach(m=>scene.remove(m));crowd=[]}
 function useWorld(w){if(world&&world!==w)world.group.visible=false;world=w;w.group.visible=true;ranges.visible=true}
 function startMode(m){
-  initAudio();if(ac&&ac.state==='suspended')ac.resume();
+  initAudio();if(ac){if(SFX_ON&&ac.state==='suspended')ac.resume();else if(!SFX_ON)ac.suspend()}
   if(m==='fixed'&&(!fixedWorld||!fixedWorld.ready))return;
   mode=m;
   if(m==='fixed'){useWorld(fixedWorld);const s=world.spawn;placeAt(s.x,s.z,s.yaw,3);world.update(P.p.x,P.p.z,80)}

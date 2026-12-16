@@ -164,7 +164,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
     <h1>Ridge<i>line</i></h1>
     <p class="lede">A ski bike game. Carve, drift, manual and flip your way down five peaks, then ride the lifts back up.</p>
     <p id="forecast"></p>
-    <p id="ver" style="position:absolute;right:18px;bottom:12px;margin:0;font-size:12px;color:#8a94a2;font-weight:700">v9.0</p>
+    <p id="ver" style="position:absolute;right:18px;bottom:12px;margin:0;font-size:12px;color:#8a94a2;font-weight:700">v9.1</p>
     <div id="loading"><div id="loadBar"></div></div>
     <div class="modes">
       <button class="mode" id="goFixed" disabled><span class="ic" style="background:#2d6fd6">▲</span><span><b>Ridgeline Resort</b><small>Five peaks, a backside basin and three villages: 53 runs with powder bowls, four parks, tree trails, 23 lifts and eight races.</small></span></button>
@@ -174,7 +174,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
     <div class="opts">
       <button class="chip" id="optCam">Camera: <em>First person</em></button>
       <button class="chip" id="optQ">Graphics: <em>High</em></button>
-      <button class="chip" id="wxChip">Weather</button><button class="chip" id="optMusic">Music: On</button><button class="chip" id="optUnits">Units: Metric</button><button class="chip" id="optRaces">Races</button><button class="chip" id="optHelp">Controls</button>
+      <button class="chip" id="wxChip">Weather</button><button class="chip" id="optMusic">Music: On</button><button class="chip" id="optSfx">Sound effects: On</button><button class="chip" id="optUnits">Units: Metric</button><button class="chip" id="optRaces">Races</button><button class="chip" id="optHelp">Controls</button>
       <span class="chip" style="display:inline-flex;align-items:center;cursor:default" id="chTitle"></span>
     </div>
   </div>
@@ -218,7 +218,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
 <section class="scr" id="settings" hidden>
   <div class="panel setPanel"><h2>Settings</h2>
     <h4>View</h4>
-    <div class="opts"><button class="chip" id="pCam">Camera: <em>First person</em></button><button class="chip" id="pQ">Graphics: <em>High</em></button><button class="chip" id="pMouse">Mouse look: On</button><button class="chip" id="pMiniRot">Minimap: North up</button><button class="chip" id="pUnits">Units: Metric</button></div>
+    <div class="opts"><button class="chip" id="pCam">Camera: <em>First person</em></button><button class="chip" id="pQ">Graphics: <em>High</em></button><button class="chip" id="pMouse">Mouse look: On</button><button class="chip" id="pMiniOn">Minimap: Shown</button><button class="chip" id="pMiniRot">Minimap: North up</button><button class="chip" id="pUnits">Units: Metric</button></div>
     <h4>Navigation</h4>
     <div class="opts"><button class="chip" id="pBeacons">Friend beacons: On</button><button class="chip" id="pLiftTags">Lift labels: On</button><button class="chip" id="pWpOn">Waypoints: On</button></div>
     <h4>Multiplayer</h4>
@@ -226,7 +226,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
     <h4>Weather</h4>
     <div class="opts"><button class="chip" id="pWx">Weather</button></div>
     <h4>Music</h4>
-    <div class="opts"><button class="chip" id="pMusic">Music: On</button><button class="chip" id="pNext">Next song (N)</button></div>
+    <div class="opts"><button class="chip" id="pMusic">Music: On</button><button class="chip" id="pNext">Next song (N)</button><button class="chip" id="pSfx">Sound effects: On</button></div>
     <div class="musicRow"><span id="pNow"></span><label>Volume <input type="range" id="pVol" min="0" max="100" value="55"></label></div>
     <button class="btn" id="setBack">Back</button>
   </div>
@@ -307,21 +307,21 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;border-radius:6px;backgrou
 </style>
 <div id="touch"><div><button data-k="left">◀</button><button data-k="right">▶</button></div><div><button data-k="drift">Drift</button><button data-k="manual">Manual</button><button data-k="brake">Stop</button><button data-k="tuck">Push</button><button data-k="jump">Jump</button></div></div>
 
-<script src="lib/three.min.js?v=9.0"></script>
-<script src="core.js?v=9.0"></script>
-<script src="weather.js?v=9.0"></script>
-<script src="models.js?v=9.0"></script>
-<script src="bike.js?v=9.0"></script>
-<script src="world_fixed.js?v=9.0"></script>
-<script src="world.js?v=9.0"></script>
-<script src="map3d.js?v=9.0"></script>
-<script src="garage.js?v=9.0"></script>
-<script src="races.js?v=9.0"></script>
-<script src="game.js?v=9.0"></script>
-<script src="lib/peerjs.min.js?v=9.0"></script>
-<script src="animals.js?v=9.0"></script>
-<script src="nav.js?v=9.0"></script>
-<script src="mp.js?v=9.0"></script>
-<script src="music.js?v=9.0"></script>
+<script src="lib/three.min.js?v=9.1"></script>
+<script src="core.js?v=9.1"></script>
+<script src="weather.js?v=9.1"></script>
+<script src="models.js?v=9.1"></script>
+<script src="bike.js?v=9.1"></script>
+<script src="world_fixed.js?v=9.1"></script>
+<script src="world.js?v=9.1"></script>
+<script src="map3d.js?v=9.1"></script>
+<script src="garage.js?v=9.1"></script>
+<script src="races.js?v=9.1"></script>
+<script src="game.js?v=9.1"></script>
+<script src="lib/peerjs.min.js?v=9.1"></script>
+<script src="animals.js?v=9.1"></script>
+<script src="nav.js?v=9.1"></script>
+<script src="mp.js?v=9.1"></script>
+<script src="music.js?v=9.1"></script>
 </body>
 </html>

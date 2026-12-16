@@ -41,7 +41,7 @@ function init(){
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 
 // soft piano chime on a crash: a ~1 s rolled Fmaj9, music ducks underneath
-M.chime=()=>{try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const c=M.ctx||(M.ctx=new AC());if(c.state==='suspended')c.resume();
+M.chime=()=>{try{if(typeof SFX_ON!=='undefined'&&!SFX_ON)return;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const c=M.ctx||(M.ctx=new AC());if(c.state==='suspended')c.resume();
   const t0=c.currentTime+.02,out=c.createGain();out.gain.value=Math.max(.15,M.vol)*.5;
   const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;out.connect(lp);lp.connect(c.destination);
   [174.61,261.63,329.63,392.0,523.25].forEach((f,i)=>{const t=t0+i*.075,g=c.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.32-i*.03,t+.012);g.gain.exponentialRampToValueAtTime(.0008,t+1.25);g.connect(out);
