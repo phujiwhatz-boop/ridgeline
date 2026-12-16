@@ -98,22 +98,52 @@ const ranges=new THREE.Group();scene.add(ranges);
 
 // ---------- materials ----------
 const snowMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,metalness:0});
-const SNOWU={fresh:{value:0},glint:{value:1}};
-snowMat.onBeforeCompile=sh=>{sh.uniforms.uFresh=SNOWU.fresh;sh.uniforms.uGlint=SNOWU.glint;
+const SNOWU={fresh:{value:0},glint:{value:1},sun:{value:SUN},q:{value:QUALITY.ultra?2:QUALITY.high?1:0},wind:{value:new THREE.Vector2(.8,.6)}};
+// snow surface: wind ripples off piste, corduroy on groomers, big soft drifts, cool blue in the shade, sun-catching sparkle,
+// a slight sheen where it's packed, and gentle colour variation so a slope never reads as flat white
+snowMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,{uFresh:SNOWU.fresh,uGlint:SNOWU.glint,uSun:SNOWU.sun,uQ:SNOWU.q,uWind:SNOWU.wind});
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 aG;varying vec3 vG;varying vec3 vWP;')
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvG=aG;vWP=(modelMatrix*vec4(position,1.)).xyz;');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vG;varying vec3 vWP;uniform float uFresh;uniform float uGlint;float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}')
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vG;varying vec3 vWP;uniform float uFresh;uniform float uGlint;uniform vec3 uSun;uniform float uQ;uniform vec2 uWind;
+float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hsh(i),hsh(i+vec2(1,0)),f.x),mix(hsh(i+vec2(0,1)),hsh(i+1.),f.x),f.y);}
+float fb3(vec2 p){return vn(p)*.55+vn(p*2.07+3.1)*.3+vn(p*4.3+7.7)*.15;}`)
     .replace('#include <color_fragment>',`#include <color_fragment>
 {float dist=length(vWP-cameraPosition);vec2 pd=vec2(-vG.z,vG.y);float st=sin(dot(vWP.xz,pd)*21.);
 float fade=1.-smoothstep(18.,60.,dist);diffuseColor.rgb*=1.-vG.x*fade*.07*(.5+.5*st)*(1.-uFresh*.85);
-float n=hsh(floor(vWP.xz*.9));diffuseColor.rgb*=.982+.036*n*(1.-smoothstep(30.,110.,dist));}`)
+float n=hsh(floor(vWP.xz*.9));diffuseColor.rgb*=.982+.036*n*(1.-smoothstep(30.,110.,dist));
+// large soft patches: wind-scoured (slightly grey-blue) and deposited (bright) snow
+float m=fb3(vWP.xz*.012);diffuseColor.rgb*=mix(vec3(.93,.955,.99),vec3(1.02,1.015,1.),smoothstep(.3,.7,m));}`)
+    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+// packed groomers and wind crust have a faint sheen; fresh powder stays matte
+roughnessFactor=mix(roughnessFactor,.55,vG.x*(1.-uFresh)*.8);`)
     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
 {float dist=length(vWP-cameraPosition);float fd=1.-smoothstep(25.,140.,dist);
 vec2 p=vWP.xz;float a=sin(p.x*1.9+sin(p.y*.7)*1.6)*.5+sin(p.y*2.3+sin(p.x*.5)*2.)*.5;float b=sin(p.x*.61+p.y*.37)*.6+sin(p.y*.83-p.x*.29)*.4;
-vec3 pw=vec3((a*.05+b*.06)*fd,0.,(b*.05-a*.04)*fd)*(1.-.75*uFresh);normal=normalize(normal+(viewMatrix*vec4(pw,0.)).xyz);}`)
+vec3 pw=vec3((a*.05+b*.06)*fd,0.,(b*.05-a*.04)*fd)*(1.-.75*uFresh);
+if(uQ>.5){
+  // wind ripples (sastrugi) across the wind, broken up by noise, strongest off piste
+  vec2 w=normalize(uWind),q=vec2(dot(p,w),dot(p,vec2(-w.y,w.x)));float wn=fb3(p*.08);
+  float ph=q.x*2.6+wn*7.+sin(q.y*.35)*1.5;float rip=cos(ph)*.5+.5;float rs=(1.-vG.x)*(1.-uFresh*.7)*smoothstep(.25,.65,wn)*(1.-smoothstep(12.,70.,dist));
+  pw.xz+=w*(-sin(ph))*rs*.22;
+  // big soft drifts and pillows
+  float e=.6,h0=fb3(p*.05);vec2 g=vec2(fb3((p+vec2(e,0.))*.05)-h0,fb3((p+vec2(0.,e))*.05)-h0)/e;pw.xz-=g*7.*(1.-smoothstep(60.,260.,dist));
+  // fine grain
+  float fg=1.-smoothstep(6.,24.,dist);pw.x+=(vn(p*9.)-.5)*.12*fg;pw.z+=(vn(p*9.+5.)-.5)*.12*fg;}
+normal=normalize(normal+(viewMatrix*vec4(pw,0.)).xyz);}`)
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-{float dist=length(vWP-cameraPosition);vec2 c=floor(vWP.xz*8.);float h=hsh(c+floor(cameraPosition.xz*.6)*.173);
-totalEmissiveRadiance+=vec3(step(.9972,h)*(1.-smoothstep(6.,30.,dist))*2.2*uGlint);}`);
+{float dist=length(vWP-cameraPosition);
+if(uQ>.5){
+  // crystals that flash when they line up between the sun and your eye
+  vec3 V=normalize(cameraPosition-vWP),Hh=normalize(V+uSun);
+  for(int o=0;o<2;o++){float sc=o==0?7.:19.;vec2 c=floor(vWP.xz*sc);float h=hsh(c+float(o)*17.31);
+    vec3 fn=normalize(vec3(hsh(c+1.7)-.5,1.4,hsh(c+3.1)-.5));float al=pow(max(dot(fn,Hh),0.),280.);
+    totalEmissiveRadiance+=vec3(1.,.97,.9)*step(.93,h)*al*(1.-smoothstep(o==0?10.:4.,o==0?45.:14.,dist))*3.5*uGlint;}
+}else{vec2 c=floor(vWP.xz*8.);float h=hsh(c+floor(cameraPosition.xz*.6)*.173);totalEmissiveRadiance+=vec3(step(.9972,h)*(1.-smoothstep(6.,30.,dist))*2.2*uGlint);}}`)
+    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+// snow in shade takes the sky's blue; a little light scatters through it (never pitch grey)
+reflectedLight.indirectDiffuse*=vec3(.86,.95,1.16);reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.02,.035,.06);`);
 };
 const M=(c,r=.8,m=0,extra={})=>new THREE.MeshStandardMaterial(Object.assign({color:C(c),roughness:r,metalness:m},extra));
 const vcMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,flatShading:true});

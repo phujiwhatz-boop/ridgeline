@@ -1,3 +1,11 @@
+// FPS counter: frames per second over the last half second, plus the slowest frame (spikes you feel as stutter)
+let FPS_ON=true;try{FPS_ON=localStorage.getItem('rl2-fps')!=='0'}catch(e){}
+const FPSC={n:0,t0:0,last:0,worst:0,val:0,tick(now){if(!this.last){this.last=this.t0=now;return}const d=now-this.last;this.last=now;this.n++;if(d>this.worst)this.worst=d;
+  if(now-this.t0>=500){this.val=this.n*1000/(now-this.t0);const box=$('fpsBox');if(box){box.style.display=FPS_ON?'':'none';
+    if(FPS_ON){const f=Math.round(this.val);box.textContent=f+' FPS · '+(1000/this.val).toFixed(1)+' ms · worst '+Math.round(this.worst)+' ms';box.style.color=f>=55?'#8ef0a0':f>=30?'#ffd76a':'#ff7a6a'}}
+    this.n=0;this.t0=now;this.worst=0}}};
+function syncFps(){for(const id of['optFps','pFps']){const e=$(id);if(e)e.textContent='FPS counter: '+(FPS_ON?'On':'Off')}const b=$('fpsBox');if(b)b.style.display=FPS_ON?'':'none'}
+function toggleFps(){FPS_ON=!FPS_ON;try{localStorage.setItem('rl2-fps',FPS_ON?'1':'0')}catch(e){}syncFps()}
 'use strict';
 // ================= game: player physics, tricks, camera, fx, audio, HUD, map, challenges =================
 const G=9.81,GA=G*1.55;
@@ -735,7 +743,7 @@ function syncOpts(){const c=camMode==='fp'?'First person':'Chase',q=QUALITY.ultr
 function toggleQ(){const lvl=QUALITY.ultra?'low':QUALITY.high?'ultra':'high';QUALITY.high=lvl!=='low';QUALITY.ultra=lvl==='ultra';try{localStorage.setItem('rl2-q',lvl)}catch(e){}
   renderer.setPixelRatio(qRatio());renderer.setSize(innerWidth,innerHeight);
   const n=QUALITY.ultra?4096:QUALITY.high?2048:1024;if(sun.shadow.mapSize.x!==n){sun.shadow.mapSize.set(n,n);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
-  if(!XRON){const fk=QUALITY.ultra?.85:1;scene.fog.density=scene.fog.density/FOGK*fk;FOGK=fk;LODK=QUALITY.ultra?1.35:1;if(world)world.propAt=null}syncOpts()}
+  SNOWU.q.value=QUALITY.ultra?2:QUALITY.high?1:0;if(!XRON){const fk=QUALITY.ultra?.85:1;scene.fog.density=scene.fog.density/FOGK*fk;FOGK=fk;LODK=QUALITY.ultra?1.35:1;if(world)world.propAt=null}syncOpts()}
 $('resume').onclick=()=>pause(false);
 $('pMap').onclick=()=>{state=resumeTo;toggleMap()};
 $('pHelp').onclick=()=>toggleHelp();$('optHelp').onclick=()=>toggleHelp();$('helpClose').onclick=()=>toggleHelp();
@@ -743,6 +751,7 @@ $('pCam').onclick=$('optCam').onclick=()=>toggleCam();
 $('pQ').onclick=$('optQ').onclick=()=>toggleQ();
 $('pQuit').onclick=()=>{endRace();toTitle()};
 $('pSfx').onclick=$('optSfx').onclick=toggleSfx;syncSfx();
+$('pFps').onclick=$('optFps').onclick=toggleFps;syncFps();
 $('pGarage').onclick=()=>openGarage('pause');$('pSettings').onclick=()=>{state='settings';show('settings');wxUI();syncNavOpts()};$('setBack').onclick=()=>{state='paused';show('pause')};
 function syncNavOpts(){if(window.MP)$('pShareLift').textContent='Ride lifts with friends: '+(MP.share?'On':'Off');for(const id of['pUnits','optUnits'])$(id).textContent='Units: '+(UNITS.imp?'Imperial':'Metric');$('pMouse').textContent='Mouse look: '+(mouseOn?'On':'Off');$('pMiniRot').textContent='Minimap: '+(miniRot?'Turns with you':'North up')}
 $('pMouse').onclick=()=>{mouseOn=!mouseOn;try{localStorage.setItem('rl2-mouse',mouseOn?'on':'off')}catch(e){}if(!mouseOn&&document.exitPointerLock)document.exitPointerLock();syncNavOpts()};
@@ -809,7 +818,7 @@ function rewindStep(dt){
   return true}
 // one broken frame shouldn't stop the loop (in a headset that would mean a frozen or black view)
 function frame(now,xrf){try{frameInner(now,xrf)}catch(e){last=now;if(typeof VR!=='undefined'&&XRON)VR.err(e);else console.error(e);try{renderer.render(scene,XRON&&typeof VR!=='undefined'?VR.cam:camera)}catch(_){}}}
-function frameInner(now,xrf){
+function frameInner(now,xrf){FPSC.tick(now);
   if(XRON&&typeof VR!=='undefined')VR.input(Math.min(.05,(now-last)/1000),xrf);
   const rdt=Math.min(.5,(now-last)/1000),dt=Math.min(.05,rdt);last=now;time+=dt;
   if((state==='ride'||state==='crash')&&rewindStep(dt)){}

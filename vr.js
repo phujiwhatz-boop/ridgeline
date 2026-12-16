@@ -33,7 +33,7 @@ const VR=(()=>{
     const trick=tr.classList.contains('on')?tr.textContent:'',msg=cm.classList.contains('on')?cm.textContent:to.classList.contains('on')?to.textContent:pr.classList.contains('on')?vrText(pr.textContent):'';
     const ch=window.MP&&MP.active&&MP.chat&&MP.chat.length?MP.chat[MP.chat.length-1]:null;if(ch!==lastChat){lastChat=ch;chatT=8}const chatTxt=ch&&chatT>0?(ch.from?ch.from+': ':'')+ch.txt:'';
     const intro=introT>0&&handsMode?'Pinch right: go · left: brake · both: jump or ride a lift · steer with your hands · Menu: tap the orange ☰ on your left wrist, then tap a choice':introT>0?'Left stick steer · Right trigger go · Left trigger brake · Right grip jump · X / A tricks (hold left grip for more) · Y menu':'';
-    const key=[uSpd(spd),uSpdL(),z.name,trick,msg,intro,state,chatTxt,talkOn].join('|');if(key===hudKey)return;hudKey=key;
+    const fpsT=typeof FPS_ON!=='undefined'&&FPS_ON&&FPSC.val?Math.round(FPSC.val)+' FPS':'';const key=[uSpd(spd),uSpdL(),z.name,trick,msg,intro,state,chatTxt,talkOn,fpsT].join('|');if(key===hudKey)return;hudKey=key;
     const x=HUD.x,W=1024;x.clearRect(0,0,W,360);
     x.fillStyle='rgba(12,18,28,.55)';rr(x,8,8,330,120,26);x.fill();
     x.fillStyle='#fff';x.font='800 84px system-ui,sans-serif';x.textBaseline='alphabetic';x.textAlign='left';x.fillText(uSpd(spd),30,104);
@@ -43,6 +43,7 @@ const VR=(()=>{
     x.textAlign='center';
     if(trick){x.font='900 58px system-ui,sans-serif';x.fillStyle='#ffb21f';x.strokeStyle='rgba(0,0,0,.55)';x.lineWidth=8;x.strokeText(trick,W/2,200,980);x.fillText(trick,W/2,200,980)}
     const m=intro||msg||chatTxt;if(m){x.font='700 34px system-ui,sans-serif';const ln=wrap(x,m,900).slice(0,3);const y0=trick?240:150,h=ln.length*42+28;x.fillStyle='rgba(12,18,28,.62)';rr(x,40,y0,W-80,h,22);x.fill();x.fillStyle='#fff';ln.forEach((l,i)=>x.fillText(l,W/2,y0+46+i*42))}
+    if(fpsT){const f=FPSC.val;x.textAlign='left';x.font='800 28px ui-monospace,Menlo,monospace';x.fillStyle=f>=70?'#8ef0a0':f>=45?'#ffd76a':'#ff7a6a';x.fillText(fpsT,30,160)}
     x.textAlign='center';x.fillStyle='rgba(12,18,28,.6)';rr(x,W-200,292,184,58,26);x.fill();x.fillStyle='#fff';x.font='800 30px system-ui,sans-serif';x.fillText('☰ Menu',W-108,332);
     HUD.t.needsUpdate=true}
 
