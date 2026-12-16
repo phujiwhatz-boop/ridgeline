@@ -17,7 +17,7 @@ function raven(){const g=new THREE.Group(),m=mat(0x16181b);box(g,.12,.1,.45,m,0,
   const wings=[];for(const s of[-1,1]){const p=new THREE.Group();g.add(p);const w=box(p,.55,.02,.22,m,s*.3,0,0);wings.push(p)}g.userData={wings};return g}
 
 A.build=w=>{if(A.built)return;A.built=true;const r=rng(4242);
-  const spots=(n,test,tries=4000)=>{const out=[];for(let t=0;t<tries&&out.length<n;t++){const x=FX.x0+200+r()*(FX_X1-FX.x0-400),z=-1400+r()*3900;if(test(x,z))out.push([x,z])}return out};
+  const spots=(n,test,tries=4000)=>{const out=[];for(let t=0;t<tries&&out.length<n;t++){const x=FX.x0+200+r()*(FX_X1-FX.x0-400),z=FX.z0+200+r()*(FX_Z1-FX.z0-400);if(test(x,z))out.push([x,z])}return out};
   // deer: in the trees, below the treeline, away from runs
   const deerSpots=spots(9,(x,z)=>{const h=w.Hbase(x,z),k=w.cell(x,z);return h>40&&h<treeline(x)-60&&w.pd[k]>40&&!w.free[k]&&inPoly(x,z,BOUNDARY)});
   for(const[x,z]of deerSpots){const n=2+Math.floor(r()*3);for(let i=0;i<n;i++)add('deer',x+(r()-.5)*30,z+(r()-.5)*30)}

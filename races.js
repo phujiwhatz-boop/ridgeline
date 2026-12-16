@@ -1,15 +1,6 @@
 'use strict';
 // ================= races: slalom, giant slalom, downhill and time trials with gates, medals and a ghost =================
-const RACES=[
-  {id:'bunny-sl',name:'Bunny Hill Slalom',run:20,type:'slalom',s0:30,s1:520,blurb:'A friendly first slalom on the Knob.'},
-  {id:'lodge-sl',name:'Lodge Run Slalom',run:4,type:'slalom',s0:250,s1:900,blurb:'Tight gates down the mid-mountain green.'},
-  {id:'cornice-gs',name:'Cornice Giant Slalom',run:2,type:'gs',s0:30,s1:1150,blurb:'Big, fast turns from the summit to Midway.'},
-  {id:'northface-bumps',name:'Northface Bump Run',run:8,type:'gs',s0:330,s1:880,blurb:'Gates through the backside moguls.'},
-  {id:'sentinel-dh',name:'Sentinel Downhill',run:10,type:'dh',s0:20,s1:1850,blurb:'Top of Sentinel to the base. Hold your tuck.'},
-  {id:'skyline-sg',name:'Skyline Super-G',run:11,type:'gs2',s0:30,s1:1950,blurb:'Long sweeping gates on the blue.'},
-  {id:'needle-tt',name:"Needle's Eye Time Trial",run:15,type:'tt',s0:15,s1:1420,blurb:'Checkpoints through the tightest trees.'},
-  {id:'rootstock-tt',name:'Rootstock Time Trial',run:16,type:'tt',s0:15,s1:1500,blurb:'Even tighter. Brake early.'},
-];
+// RACES come from the resort file (resorts/*.js)
 const RT={slalom:{gap:17,off:.24,width:4.6,pen:2,vref:9.6},gs:{gap:30,off:.27,width:7,pen:3,vref:13.5},gs2:{gap:46,off:.28,width:9,pen:3,vref:17},dh:{gap:130,off:0,width:0,pen:5,vref:20},tt:{gap:110,off:0,width:0,pen:5,vref:8.2}};
 let RACE=null,raceGroup=null,ghostModel=null;
 let raceBest={};try{raceBest=JSON.parse(localStorage.getItem('rl2-race')||'{}')}catch(e){}
@@ -89,7 +80,7 @@ function finishRace(){
   const prev=raceBest[r.R.id],isBest=!prev||t<prev.t;
   if(isBest){raceBest[r.R.id]={t,medal,ghost:r.ghost};try{localStorage.setItem('rl2-race',JSON.stringify(raceBest))}catch(e){}}
   else if(medal&&(!prev.medal||['','Bronze','Silver','Gold'].indexOf(medal)>['','Bronze','Silver','Gold'].indexOf(prev.medal))){prev.medal=medal}
-  if(medal==='Gold')challenge('gold');chime();{const vs=visited.r;visited.races=visited.races||{};if(visited.races[r.R.id]!=='Gold')visited.races[r.R.id]=medal||visited.races[r.R.id]||'done';saveVisited();const vals=Object.values(visited.races);if(vals.length>=RACES.length)challenge('races');if(vals.filter(m=>m==='Gold').length>=4)challenge('golds')}
+  if(medal==='Gold')challenge('gold');chime();{const vs=visited.r;visited.races=visited.races||{};if(visited.races[r.R.id]!=='Gold')visited.races[r.R.id]=medal||visited.races[r.R.id]||'done';saveVisited();const vals=Object.values(visited.races);if(vals.length>=RACES.length)challenge(rid('races'));if(vals.filter(m=>m==='Gold').length>=4)challenge('golds')}
   $('rdName').textContent=r.R.name;$('rdTime').textContent=fmtT(t);$('rdPen').textContent=r.pen?`${fmtT(r.t)} + ${r.pen} s penalties (${r.missed} missed)`:'Clean run, no missed gates';
   $('rdMedal').textContent=medal||'No medal';$('rdMedal').className=medal.toLowerCase();
   $('rdBest').textContent=isBest?'New personal best!':'Best: '+fmtT(prev.t);

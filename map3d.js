@@ -1,12 +1,12 @@
 'use strict';
 // ================= 3D trail map: a diorama of the whole resort with clickable icons =================
-const MAP3D={scene:null,cam:null,built:false,yaw:.35,pitch:.78,dist:7600,target:V3(400,300,700),icons:[],drag:null};
+const MAP3D={scene:null,cam:null,built:false,yaw:.35,pitch:.78,dist:RES.map.dist,target:V3(...RES.map.target),icons:[],drag:null};
 function buildMap3D(w){
   const S=new THREE.Scene();MAP3D.scene=S;
   S.background=null;
   S.add(new THREE.HemisphereLight(C(0xffffff),C(0xb4bfd0),1.25));
   const dl=new THREE.DirectionalLight(C(0xfff6ea),.75);dl.position.set(-1,1.1,.6);S.add(dl);
-  const st=10,x0=FX.x0+10,z0=-1580,x1=FX_X1-10,z1=FX_Z1-10,nx=Math.round((x1-x0)/st)+1,nz=Math.round((z1-z0)/st)+1;
+  const st=10,x0=FX.x0+10,z0=FX.z0+20,x1=FX_X1-10,z1=FX_Z1-10,nx=Math.round((x1-x0)/st)+1,nz=Math.round((z1-z0)/st)+1;
   const pos=[],col=[],idx=[],snow=C(0xf4f8fd),groom=C(0xffffff),forest=C(0x2f5a3c),rock=C(0x5d6470),water=C(0x3f73a8),oob=C(0xaab6c6),shadeC=C(0x8fa6c8),LS=V3(-1,1.15,.6).normalize(),nv=V3();
   const runCol={green:C(0x2fa84f),blue:C(0x2d6fd6),black:C(0x1b1d22),double:C(0x1b1d22),park:C(0xff7a1a)};
   const Hm=(x,z)=>Math.max(w.Hbase(x,z),-2);
@@ -61,7 +61,7 @@ function buildMap3D(w){
   cv.addEventListener('wheel',e=>{if(state!=='map')return;MAP3D.dist=clamp(MAP3D.dist*(1+Math.sign(e.deltaY)*.1),1200,12000)},{passive:true});
   MAP3D.built=true;
 }
-function travel(x,z,yaw){placeAt(x,z,yaw,0);state='ride';show(null);flash(.4)}
+function travel(x,z,yaw){if(curLift&&curLift.own)curLift.own.visible=false;resumeTo='ride';placeAt(x,z,yaw,0);state='ride';show(null);flash(.4)}
 function renderMap3D(){
   $('mapIcons').classList.toggle('far',MAP3D.dist>3600);
   const c=MAP3D.cam,t=MAP3D.target,d=MAP3D.dist,p=MAP3D.pitch,y=MAP3D.yaw;

@@ -3,7 +3,7 @@
 // Peer-to-peer over WebRTC (PeerJS). The host's browser is the hub: everyone sends their state to the host,
 // the host sends everyone's state back. No game server needed; PeerJS's free broker only introduces the browsers.
 (function(){
-const PFX='ridgeline-skibike-v1-',MP_VER='9.5';
+const PFX='ridgeline-skibike-v1-',MP_VER='9.6';
 const MAXP=8,SEND_HZ=15,INTERP=.12;
 const Q=new URLSearchParams(location.search);
 // for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
@@ -72,7 +72,7 @@ async function joinGame(){
   conn.on('iceStateChanged',s=>{ice=s;if(opened)return;
     if(s==='checking')status('Step 3 of 3: found the lobby, connecting to the host...');
     if(s==='failed')fail('Found the lobby but could not connect to the host. One of your networks (often school wifi) blocks player-to-player connections. Try a phone hotspot or home wifi on one side.')});
-  conn.on('open',()=>{opened=true;status('');MP.hostConn=conn;MP.code=code;MP.active=true;MP.host=false;conn.send({t:'hello',ver:MP_VER,name:myName,build:myBuild(),now:performance.now()})});
+  conn.on('open',()=>{opened=true;status('');MP.hostConn=conn;MP.code=code;MP.active=true;MP.host=false;conn.send({t:'hello',ver:MP_VER,resort:RES_ID,name:myName,build:myBuild(),now:performance.now()})});
   conn.on('data',m=>clientHandle(m));
   conn.on('close',()=>{if(MP.active){toast('The host closed the lobby');leave(true);status('The host closed the lobby.')}});
   conn.on('error',e=>{if(!opened)fail('Connection error: '+(e&&e.type||e))});
@@ -87,6 +87,7 @@ function lobbyMsg(){return{t:'lobby',lobby:MP.lobby,players:MP.players,results:M
 // ---------- host side ----------
 function hostHandle(conn,m){const id=conn.peer;
   if(m.t==='hello'&&m.ver!==MP_VER){conn.send({t:'ver',host:MP_VER});addChat(null,'Someone tried to join with a different version of the game ('+(m.ver||'old')+'). They need to reload the page.');setTimeout(()=>conn.close(),500);return}
+  if(m.t==='hello'&&(m.resort||'ridgeline')!==RES_ID){conn.send({t:'resort',id:RES_ID,name:RES.name,code:MP.code});setTimeout(()=>conn.close(),800);return}
   if(m.t==='hello'){MP.conns.set(id,conn);MP.players[id]={name:clean(m.name),build:m.build||{}};
     conn.send({...lobbyMsg(),t:'welcome',id,hostNow:performance.now(),echo:m.now});sendAll(lobbyMsg(),id);
     addChat(null,MP.players[id].name+' joined');sendAll({t:'chat',from:null,txt:MP.players[id].name+' joined'});renderLobby();
@@ -117,6 +118,7 @@ function clientHandle(m){
   else if(m.t==='results'){MP.results=m.results;renderBoard()}
   else if(m.t==='chat'){addChat(m.from,m.txt)}
   else if(m.t==='ver'){status('Your game is a different version from the host\'s (host has v'+m.host+', you have v'+MP_VER+'). Both of you reload the page (Cmd+Shift+R) and check the version number on the title screen matches.');leave(true)}
+  else if(m.t==='resort'){status('This lobby is at '+m.name+'. Loading '+m.name+' and joining…');const q=new URLSearchParams(location.search);q.set('resort',m.id);q.set('join',m.code);q.set('name',myName);try{localStorage.setItem('rl2-resort',m.id)}catch(e){}MP.active=false;setTimeout(()=>{location.search=q.toString()},600)}
   else if(m.t==='full'){status('That lobby is full ('+MAXP+' players).');leave(true)}
   else if(m.t==='pong'){const rtt=performance.now()-m.echo;MP.clockOff=m.hostNow-performance.now()+rtt/2}
 }
@@ -197,6 +199,8 @@ MP.tick=dt=>{if(!MP.active)return;voiceTick(dt);
     if(s&&s[12]===2&&s[15]===curLift.id){const r=MP.remotes.get(MP.rideWith),b=r&&r.buf;let ls=s[16];if(b&&b.length>1){const rt=performance.now()-INTERP*1000;for(let i=b.length-1;i>0;i--){if(b[i-1].t<=rt){const A=b[i-1],B=b[i],u=B.t>A.t?clamp((rt-A.t)/(B.t-A.t),0,1):1;ls=lerp(A.s[16],B.s[16],u);break}}}
       liftS=ls}else MP.rideWith=null}
   else if(state!=='lift')MP.rideWith=null;
+  if(state==='lift'&&curLift&&!MP.rideWith&&Math.abs(seatOff)<.01)for(const id in MP.players){if(id===MP.me)continue;const s=MP.players[id].st;
+    if(s&&s[12]===2&&s[15]===curLift.id&&Math.abs(s[16]-liftS)<8&&Math.abs(s[18]||0)>.05){seatOff=-Math.sign(s[18])*Math.abs(s[18]);break}}
   if(MP.lms&&!MP.lms.out){const left=(MP.lms.at-performance.now())/1000,c=$('mpCount');if(left>0){placeAt(MP.lms.x,MP.lms.z,MP.lms.yaw,0);P.v.set(0,0,0);c.hidden=false;c.textContent=Math.ceil(left)}else if(left>-1){c.hidden=false;c.textContent='GO!';P.dist0=MP.lms.z}else c.hidden=true}
   MP.sendT+=dt;if(MP.sendT>=1/SEND_HZ){MP.sendT=0;const s=myState();
     if(MP.host){if(s){MP.players.host.st=s;MP.players.host.stT=performance.now()}
@@ -220,7 +224,7 @@ MP.share=true;try{MP.share=localStorage.getItem('rl2-sharelift')!=='off'}catch(e
 MP.onBoard=L=>{if(!MP.active)return;const len=L.surf?L.len:L.cumUp[L.cumUp.length-1];let best=null;
   for(const id in MP.players){if(id===MP.me)continue;const s=MP.players[id].st;if(!s||s[12]!==2||s[15]!==L.id||s[17]!==(liftRev?1:0))continue;
     const ls=s[16]+(performance.now()-MP.players[id].stT)/1000*LIFT_SPD[L.type];if(ls<0||ls>len-25||(!MP.share&&ls>45))continue;if(!best||ls<best.ls)best={id,ls,s}}
-  MP.rideWith=null;if(best){MP.rideWith=best.id;liftS=best.ls;seatOff=(best.s[18]||0)>=0?-.8:.8;if(L.surf)seatOff*=1.6;toast((liftS>45?'Hopped on with ':'Riding up with ')+MP.players[best.id].name)}};
+  MP.rideWith=null;if(best){MP.rideWith=best.id;liftS=best.ls;seatOff=((best.s[18]||0)>0?-1:1)*(L.surf?.5:.31);toast((liftS>45?'Hopped on with ':'Riding up with ')+MP.players[best.id].name)}};
 MP.onBuildChanged=()=>{if(!MP.active)return;const b=myBuild();if(MP.host){MP.players.host.build=b;sendAll(lobbyMsg())}else toHost({t:'build',build:b});renderLobby()};
 
 // ---------- lobby UI ----------
@@ -352,6 +356,8 @@ function init(){
   const ci=$('mpChatIn');ci.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'&&ci.value.trim()){const txt=ci.value.trim().slice(0,140);ci.value='';
     if(MP.host){addChat(myName,txt);sendAll({t:'chat',from:myName,txt})}else toHost({t:'chat',txt})}});
   addEventListener('beforeunload',()=>{if(MP.active)leave(true)});
+  {const jc=Q.get('join');if(jc){const nm=Q.get('name');const q=new URLSearchParams(location.search);q.delete('join');q.delete('name');history.replaceState(null,'','?'+q.toString());
+    const go=()=>{if(!(typeof fixedWorld!=='undefined'&&fixedWorld&&fixedWorld.ready))return setTimeout(go,400);MP.open();if(nm)$('mpName').value=nm;$('mpCode').value=jc;joinGame()};setTimeout(go,300)}}
   if(typeof Peer==='undefined'){$('goMulti').disabled=true;$('goMulti').title='Multiplayer library failed to load'}
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
