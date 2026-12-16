@@ -34,6 +34,9 @@ renderer.outputEncoding=THREE.sRGBEncoding;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.8;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
+// VR (WebXR): game reads these; vr.js fills them in while a headset session is running
+renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');
+var XRON=false,LODK=1,FOGK=1;const AX={steer:null};
 const scene=new THREE.Scene();
 const HOR=C(0xcfe1f2),ZEN=C(0x2c6fc4);
 scene.fog=new THREE.FogExp2(HOR.clone(),.00042);

@@ -224,7 +224,7 @@ function endManual(dropped){
   if(dropped){P.dip+=.12;thud(3)}
 }
 function groundStep(dt){
-  const inS=(keys.right?1:0)-(keys.left?1:0);
+  const inS=AX.steer!=null?AX.steer:(keys.right?1:0)-(keys.left?1:0);
   // edge build-up: lean grows progressively so turns "scoop" in
   P.lean+=(inS-P.lean)*Math.min(1,dt*(inS&&Math.sign(inS)===Math.sign(P.lean)?6:11));
   normalAt(P.p.x,P.p.z,nrm);
@@ -346,7 +346,7 @@ function airStep(dt){
   P.lean*=Math.exp(-6*dt);P.charge=0;P.manA*=Math.exp(-6*dt);P.edgeVis*=Math.exp(-6*dt);
   for(const k in P.lock)if(P.lock[k]&&!keys[k])P.lock[k]=false;
   const on=k=>keys[k]&&!P.lock[k];
-  const sIn=(on('right')?1:0)-(on('left')?1:0),fIn=(on('tuck')?1:0)-(on('brake')?1:0),wIn=STATS.kind==='bike'?(slotOn(1)?1:0)-(slotOn(0)?1:0):0;updTricks(dt);
+  const sIn=AX.steer!=null?(Math.abs(AX.steer)>.3?AX.steer:0):(on('right')?1:0)-(on('left')?1:0),fIn=(on('tuck')?1:0)-(on('brake')?1:0),wIn=STATS.kind==='bike'?(slotOn(1)?1:0)-(slotOn(0)?1:0):0;updTricks(dt);
   P.spinV+=(sIn*4.6*STATS.spin-P.spinV)*Math.min(1,dt*(sIn?7:10));
   P.flipV+=(fIn*6.2*STATS.spin-P.flipV)*Math.min(1,dt*(fIn?6:9));
   P.yaw-=P.spinV*dt;P.spin+=P.spinV*dt;P.flip+=P.flipV*dt;
@@ -442,6 +442,7 @@ const XAX=V3(1,0,0);let fov=72,eh=1.72,roll=0,shakeT=0,steerA=0;
 const look=V3(0,0,1),upS=V3(0,1,0),f0=V3(),u0=V3(),wl=V3(),wu=V3(),rr=V3(),camT=V3(),chaseDir=V3(0,0,1),chasePos=V3();
 function toggleCam(){camMode=camMode==='fp'?'chase':'fp';try{localStorage.setItem('rl2-cam',camMode)}catch(e){}chasePos.copy(camera.position);syncOpts()}
 try{camMode=localStorage.getItem('rl2-cam')||'fp'}catch(e){}
+const vrH=new THREE.Vector3(),vrF=new THREE.Vector3(0,0,1);
 function updateCamera(dt){
   if(!world||state==='title'){camTitle(dt);return}
   const spd=P.v.length(),air=state==='ride'&&!P.onGround;
@@ -454,7 +455,7 @@ function updateCamera(dt){
     cockpit.root.visible=false;
     if(camMode==='chase'){tmp.set(f0.x,0,f0.z).normalize();{const ca=Math.cos(CAM.a),sa=Math.sin(CAM.a);tmp.set(tmp.x*ca+tmp.z*sa,0,-tmp.x*sa+tmp.z*ca)}camT.copy(P.p).addScaledVector(tmp,-(CAM.d+1)).add(tmp2.set(0,CAM.h-.2,0));chasePos.lerp(camT,1-Math.exp(-dt*6));camera.position.copy(chasePos);camera.up.set(0,1,0);camera.lookAt(tmp.copy(P.p).add(tmp2.set(0,.8,0)));
       rider.root.visible=true;rider.root.position.copy(P.p);if(!curLift.surf)rider.root.position.y-=.45;rider.root.rotation.set(0,P.yaw+Math.PI,0);poseBike(rider,{cf:rider.restF,cr:rider.restR,frameY:0,framePitch:0,steer:0,whip:0,crouch:.9,lean:0,absorb:.25,skiF:0,skiR:0})}
-    else{camera.position.copy(P.p).add(tmp.set(0,curLift.surf?1.6:.9,0));camera.up.set(0,1,0);camera.lookAt(tmp2.copy(camera.position).add(f0));rider.root.visible=false}
+    else{camera.position.copy(P.p).add(tmp.set(0,curLift.surf?1.6:.9,0));camera.up.set(0,1,0);if(XRON)f0.y=0;camera.lookAt(tmp2.copy(camera.position).add(f0));rider.root.visible=false}
     mouseLook(dt);fovTo(68,dt);return;
   }
   if(camMode==='chase'){
@@ -495,16 +496,16 @@ function updateCamera(dt){
   else camera.position.copy(P.p).addScaledVector(smN,eh-P.dip*.5-P.sink*.85);
   shakeT+=dt;
   P.bump=(P.bump||0)*Math.exp(-6*dt);
-  const sh=state==='ride'&&P.onGround?P.bump*.05+SU.clunk*.06+Math.min(.035,spd*.0009+(P.mode!=='carve'?P.slip*spd*.002:0)+(1-world.groom(P.p.x,P.p.z))*spd*.0007):0;
+  const sh=!XRON&&state==='ride'&&P.onGround?P.bump*.05+SU.clunk*.06+Math.min(.035,spd*.0009+(P.mode!=='carve'?P.slip*spd*.002:0)+(1-world.groom(P.p.x,P.p.z))*spd*.0007):0;
   camera.position.x+=(Math.sin(shakeT*53)+Math.sin(shakeT*31))*sh*.5;camera.position.y+=Math.sin(shakeT*47)*sh;
-  camera.up.copy(upS);camera.lookAt(tmp.copy(camera.position).add(look));
+  if(XRON){if(state!=='crash'){if(P.onGround)vrH.set(look.x,0,look.z);else vrH.set(Math.sin(P.yaw),0,Math.cos(P.yaw));if(vrH.lengthSq()>1e-4)vrF.lerp(vrH.normalize(),Math.min(1,dt*(P.onGround?10:16))).normalize()}camera.up.set(0,1,0);camera.lookAt(tmp.copy(camera.position).add(vrF))}else{camera.up.copy(upS);camera.lookAt(tmp.copy(camera.position).add(look));}
   fovTo(clamp(72+spd*.6+(keys.tuck&&P.onGround?4:0)+P.boostFx*8,72,112),dt);
   // first-person: pose the same bike + rider, then anchor it so the rider's eye sits at the camera
   const cb=cockpit.root;cb.visible=state==='ride';
   steerA+=((P.onGround?(P.mode==='hockey'?-P.hockeySide*.15:-P.lean*.32):0)-steerA)*Math.min(1,dt*12);
   if(cb.visible){const vt=tilt;cb.position.set(0,0,0);cb.rotation.set(0,0,0);posePlayer(cockpit,dt);cb.updateMatrixWorld(true);
     const E=cockpit.R.head.getWorldPosition(tmp2);camera.worldToLocal(E);E.add(tmp.set(0,.08,{skate:.12,board:.12,ski:.15}[STATS.kind]||.5));eyeY=E.y;
-    E.applyAxisAngle(XAX,vt);cb.rotation.set(vt,0,0);cb.position.copy(E).negate();}
+    if(XRON){cb.rotation.set(0,0,0);cb.position.copy(E).negate()}else{E.applyAxisAngle(XAX,vt);cb.rotation.set(vt,0,0);cb.position.copy(E).negate()}}
   // turn your head with the mouse; the bike stays put
   if(mouseLook(dt)&&cb.visible){const qi=mlQ.clone().invert();cb.position.applyQuaternion(qi);cb.quaternion.premultiply(qi)}
 }
@@ -764,7 +765,8 @@ function rewindStep(dt){
   P.p.copy(s.p);P.v.copy(s.v);P.yaw=s.yaw;P.lean=s.lean;P.onGround=s.g;P.flip=s.flip;P.flipV=s.flipV;P.spin=s.spin;P.spinV=s.spinV;P.whip=s.whip;P.airT=s.airT;P.mode=s.mode;P.man=s.man;P.manA=s.manA;P.crashT=0;
   if(REW.buf.length<=1)$('rewindFx').textContent='⏪ Rewind · that\'s as far back as it goes';else $('rewindFx').textContent='⏪ Rewind · let go of Z to ride on';
   return true}
-function frame(now){
+function frame(now,xrf){
+  if(XRON&&typeof VR!=='undefined')VR.input(Math.min(.05,(now-last)/1000),xrf);
   const rdt=Math.min(.5,(now-last)/1000),dt=Math.min(.05,rdt);last=now;time+=dt;
   if((state==='ride'||state==='crash')&&rewindStep(dt)){}
   else if(state==='ride'||state==='crash'){acc+=dt;let n=0;while(acc>=1/120&&n<8){step(1/120);acc-=1/120;n++}if(n===8)acc=0}
@@ -795,13 +797,12 @@ function frame(now){
   {const tkEl=$('trickKeys');if(tkEl){const sh=state==='ride'&&!P.onGround&&P.airT>.2&&mode==='fixed';if(tkEl._s!==sh){tkEl._s=sh;tkEl.classList.toggle('on',sh)}}}
   if(trickTimer>0){trickTimer-=dt;if(trickTimer<=0)$('trick').classList.remove('on')}
   if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').classList.remove('on')}
-  if(state==='map')renderMap3D();else if(state==='garage')renderGarage(dt);else{renderer.setClearColor(0x000000,1);renderer.render(scene,camera)}
+  if(state==='map')renderMap3D();else if(state==='garage')renderGarage(dt);else{renderer.setClearColor(0x000000,1);if(XRON&&typeof VR!=='undefined')VR.pre(dt,xrf);renderer.render(scene,XRON&&typeof VR!=='undefined'?VR.cam:camera)}
   if(document.pointerLockElement&&!(state==='ride'||state==='lift'))try{document.exitPointerLock()}catch(e){}
-  requestAnimationFrame(frame);
 }
 renderCh();syncOpts();
 applyPick();show('title');state='title';
-requestAnimationFrame(frame);
+renderer.setAnimationLoop(frame);
 (async()=>{
   fixedWorld=new FixedWorld();
   await fixedWorld.build(p=>{$('loadBar').style.width=Math.round(p*100)+'%'});

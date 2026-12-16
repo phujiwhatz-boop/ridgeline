@@ -54,3 +54,12 @@ Bear Valley is built from real data:
 - **Terrain** is real elevation from AWS Terrain Tiles (USGS 3DEP in the US), sampled every 10 m and baked into `resorts/bearvalley.js`, so it loads with no extra downloads. The lodge sits at about 2,360 m and Mt. Reba's summit at about 2,590 m.
 - **South Return** is the one lift that isn't in OpenStreetMap: the southern runs (Lunch Run, Patty's Way, Mayan Ruins and others) end in a valley with no mapped lift, so it carries you back to the summit. A few stranded run ends are extended along the terrain to the nearest lift.
 - `tools/bake-dem.html` is the helper page used to sample the elevation. It isn't part of the game.
+
+## VR (Meta Quest 3)
+Open the game in the Quest Browser and press **Play in VR** on the title screen (or in the pause menu).
+- Left stick: steer (forward to tuck, back to brake)
+- Right trigger: speed / push · Left trigger: brake
+- Right grip: jump (hold to load up) · Left grip: drift, and hold it with X / A for the second pair of tricks
+- X / A: tricks · B: manual · right stick back: rewind
+- Click the right stick at a lift to ride it (A skips to the top) · click the left stick to respawn
+- Y: VR menu (resume, respawn, handlebar steering for the ski bike and scooter, comfort vignette, exit VR)

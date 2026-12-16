@@ -121,7 +121,7 @@ class FixedWorld{
     for(const o of this.group.children){if(o.isInstancedMesh||o.isLine||(o.isMesh&&o.frustumCulled===false))continue;b.setFromObject(o);if(b.isEmpty())continue;b.getBoundingSphere(s);if(s.radius>45)continue;
       this.props.push({o,x:s.center.x,z:s.center.z,d:s.radius>8?1000:s.radius>2.5?650:420})}this.propAt=null}
   cullProps(x,z){if(!this.props)return;if(this.propAt&&Math.hypot(x-this.propAt[0],z-this.propAt[1])<15)return;this.propAt=[x,z];
-    for(const p of this.props){const dx=p.x-x,dz=p.z-z;p.o.visible=dx*dx+dz*dz<p.d*p.d}}
+    for(const p of this.props){const dx=p.x-x,dz=p.z-z;p.o.visible=dx*dx+dz*dz<p.d*p.d*LODK*LODK}}
   inMoguls(x,z){return this.moguls.some(f=>{const rx=x-f.x,rz=z-f.z;return Math.abs(rx*f.dx+rz*f.dz)<f.hl&&Math.abs(-rx*f.dz+rz*f.dx)<f.hw})}
   groom(x,z){return this.inMoguls(x,z)?.3:this.gr[this.cell(x,z)]}
   runAt(x,z){const k=this.cell(x,z);return this.pd[k]<3?RUNI[this.pid[k]]:null}
@@ -293,7 +293,7 @@ class FixedWorld{
         if(L.riders){const v=(i*7+L.id)%10,full=up&&!near&&v<7;for(let k=0;k<3;k++){m.compose(p,q,full&&v%3===k?one:ZS);L.riders[k].setMatrixAt(i,m)}}}
       L.chairs.instanceMatrix.needsUpdate=true;if(L.riders)for(const r of L.riders)r.instanceMatrix.needsUpdate=true}
   }
-  tileLOD(d){return d<230?3:d<520?6:d<1000?12:24}
+  tileLOD(d){d/=LODK;return d<230?3:d<520?6:d<1000?12:24}
   update(px,pz,budget=2){
     const ntx=Math.ceil((FX.nx-1)*FX.res/TILE),ntz=Math.ceil((FX.nz-1)*FX.res/TILE);
     if(!this.order){this.order=[];for(let tz=0;tz<ntz;tz++)for(let tx=0;tx<ntx;tx++){const T={tx,tz,meshes:{},cur:null,forest:null,lvl:0,d:0};this.tiles.set(tz*100+tx,T);this.order.push(T)}}
@@ -301,7 +301,7 @@ class FixedWorld{
     // far away, 4x4 tiles are drawn as one coarse super tile (one draw instead of sixteen)
     if(!this.supers){this.supers=new Map();for(const T of this.order){const k=(T.tz>>2)*100+(T.tx>>2);let S=this.supers.get(k);if(!S){S={sx:T.tx>>2,sz:T.tz>>2,mesh:null,far:false,d:0};this.supers.set(k,S)}T.sup=S}}
     let sbuilt=0;for(const S of this.supers.values()){const cx=FX.x0+(S.sx*4+2)*TILE,cz=FX.z0+(S.sz*4+2)*TILE;S.d=Math.max(0,Math.hypot(px-cx,pz-cz)-TILE*2.9);
-      const far=S.d>1050;if(far&&!S.mesh&&(sbuilt<2||budget>50)){S.mesh=buildTerrain(FX.x0+S.sx*4*TILE,FX.z0+S.sz*4*TILE,TILE*4,32,this.Hbase,this.attr.bind(this));this.group.add(S.mesh);sbuilt++}
+      const far=S.d>1050*LODK;if(far&&!S.mesh&&(sbuilt<2||budget>50)){S.mesh=buildTerrain(FX.x0+S.sx*4*TILE,FX.z0+S.sz*4*TILE,TILE*4,32,this.Hbase,this.attr.bind(this));this.group.add(S.mesh);sbuilt++}
       S.far=far&&!!S.mesh;if(S.mesh)S.mesh.visible=S.far}
     this.order.sort((a,b)=>a.d-b.d);
     let built=0;
@@ -311,8 +311,8 @@ class FixedWorld{
         if(!T.meshes[want]&&(built<budget||!T.cur)){T.meshes[want]=buildTerrain(FX.x0+T.tx*TILE,FX.z0+T.tz*TILE,TILE,want,this.Hbase,this.attr.bind(this));this.group.add(T.meshes[want]);built++}
         if(T.meshes[want]){for(const l in T.meshes)T.meshes[l].visible=(+l===want);T.cur=T.meshes[want];T.lvl=want}
       }
-      if(d<1150&&!T.forest&&built<budget+1){const s=this.scatter(T.tx,T.tz);T.trees=s.trees;T.forest=makeForest(s.trees,s.rocks);this.group.add(T.forest.grp);built++}
-      if(T.forest)setForestLOD(T.forest,d<(QUALITY.high?340:240)?2:d<1150?1:0,d<90);
+      if(d<1150*LODK&&!T.forest&&built<budget+1){const s=this.scatter(T.tx,T.tz);T.trees=s.trees;T.forest=makeForest(s.trees,s.rocks);this.group.add(T.forest.grp);built++}
+      if(T.forest)setForestLOD(T.forest,d<(QUALITY.high?340:240)*LODK?2:d<1150*LODK?1:0,d<90);
     }
   }
   nearObstacles(x,z,cb){
