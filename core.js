@@ -53,6 +53,27 @@ sun.castShadow=true;{const n=QUALITY.ultra?4096:QUALITY.high?2048:1024;sun.shado
 sun.shadow.bias=-.0005;sun.shadow.normalBias=.04;
 scene.add(sun,sun.target);
 
+// ---------- air: aerial perspective ----------
+// Haze is bluer at middle distance and fades into the horizon colour far away, thins when you look up (less air above
+// you), and glows warm toward the sun the same way the sky does, so distant mountains sit inside the sky instead of on it.
+const AIRU={sun:{value:SUN},col:{value:new THREE.Vector3(1,.88,.7)}};
+THREE.ShaderChunk.fog_pars_vertex='#ifdef USE_FOG\n varying float fogDepth;varying vec3 vFogWD;\n#endif';
+THREE.ShaderChunk.fog_vertex='#ifdef USE_FOG\n fogDepth=-mvPosition.z;vFogWD=(vec4(mvPosition.xyz,0.)*viewMatrix).xyz;\n#endif';
+THREE.ShaderChunk.fog_pars_fragment='#ifdef USE_FOG\n uniform vec3 fogColor;varying float fogDepth;varying vec3 vFogWD;uniform vec3 uAirSun;uniform vec3 uAirCol;\n#ifdef FOG_EXP2\n uniform float fogDensity;\n#else\n uniform float fogNear;uniform float fogFar;\n#endif\n#endif';
+THREE.ShaderChunk.fog_fragment=`#ifdef USE_FOG
+#ifdef FOG_EXP2
+ float fogFactor=1.0-exp(-fogDensity*fogDensity*fogDepth*fogDepth);
+#else
+ float fogFactor=smoothstep(fogNear,fogFar,fogDepth);
+#endif
+ vec3 fdw=normalize(vFogWD);fogFactor*=1.-.5*smoothstep(.03,.5,fdw.y);
+ float sdw=max(dot(fdw,uAirSun),0.);
+ vec3 fcw=mix(fogColor*vec3(.88,.95,1.09),fogColor,fogFactor)+uAirCol*(pow(sdw,10.)*.35+pow(sdw,60.)*.25);
+ gl_FragColor.rgb=mix(gl_FragColor.rgb,fcw,fogFactor);
+#endif`;
+function skyHook(sh){if(sh.uniforms){sh.uniforms.uAirSun=AIRU.sun;sh.uniforms.uAirCol=AIRU.col}}
+THREE.Material.prototype.onBeforeCompile=function(sh){skyHook(sh)};
+
 // ---------- sky ----------
 const skyMat=new THREE.ShaderMaterial({
   side:THREE.BackSide,depthWrite:false,fog:false,
@@ -101,7 +122,7 @@ const snowMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,met
 const SNOWU={fresh:{value:0},glint:{value:1},sun:{value:SUN},q:{value:QUALITY.ultra?2:QUALITY.high?1:0},wind:{value:new THREE.Vector2(.8,.6)}};
 // snow surface: wind ripples off piste, corduroy on groomers, big soft drifts, cool blue in the shade, sun-catching sparkle,
 // a slight sheen where it's packed, and gentle colour variation so a slope never reads as flat white
-snowMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,{uFresh:SNOWU.fresh,uGlint:SNOWU.glint,uSun:SNOWU.sun,uQ:SNOWU.q,uWind:SNOWU.wind});
+snowMat.onBeforeCompile=sh=>{skyHook(sh);Object.assign(sh.uniforms,{uFresh:SNOWU.fresh,uGlint:SNOWU.glint,uSun:SNOWU.sun,uQ:SNOWU.q,uWind:SNOWU.wind});
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 aG;varying vec3 vG;varying vec3 vWP;')
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvG=aG;vWP=(modelMatrix*vec4(position,1.)).xyz;');
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>

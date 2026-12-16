@@ -16,7 +16,7 @@ let WX_DAY=(()=>{const d=new Date();return d.getFullYear()*400+d.getMonth()*32+d
 function setWeather(kind){
   const k=WXK[kind];WX.kind=kind;WX.depth=k.depth;WX.fall=k.fall;WX.wind=k.wind;WX.t=0;
   sun.intensity=k.sun;hemi.intensity=k.hemi;hemi.color.set(k.hs);hemi.groundColor.set(k.hg);ZEN.set(k.zen);HOR.set(k.hor);scene.fog.color.copy(HOR);scene.fog.density=k.fog*FOGK;
-  skyMat.uniforms.cov.value=k.cov;renderer.toneMappingExposure=k.exp;SNOWU.fresh.value=k.fresh;SNOWU.glint.value=k.cov>.5?.15:1;
+  skyMat.uniforms.cov.value=k.cov;renderer.toneMappingExposure=k.exp;SNOWU.fresh.value=k.fresh;SNOWU.glint.value=k.cov>.5?.15:1;AIRU.col.value.set(1,.88,.7).multiplyScalar(1-k.cov);if(typeof POST!=='undefined')POST.rays=1-k.cov;
   sun.shadow.radius=k.cov>.5?6:1;if(typeof ranges!=='undefined')ranges.visible=k.fog<.002;
   wxUI()}
 function applyPick(){setWeather(WX.pick==='auto'?dayRoll(WX_DAY):WX.pick)}

@@ -43,7 +43,7 @@ vec2 d=uTDir*(A*.22+sw*A*.55)*h2*(.7+.3*hh);
 float fl=sin(uTT*5.5+dot(mvPosition.xyz,vec3(1.7,2.3,1.3)))*.035*A*hh*step(.08,hh);
 mvPosition.xz+=d+vec2(fl,-fl*.6);mvPosition.y-=dot(d,d)*.25/(hh*9.+1.);}
 #endif`;
-function swayShader(sh){Object.assign(sh.uniforms,{uTT:TREEU.t,uTAmp:TREEU.amp,uTDir:TREEU.dir});
+function swayShader(sh){skyHook(sh);Object.assign(sh.uniforms,{uTT:TREEU.t,uTAmp:TREEU.amp,uTDir:TREEU.dir});
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uTT;uniform float uTAmp;uniform vec2 uTDir;')
     .replace('#include <project_vertex>',`vec4 mvPosition=vec4(transformed,1.0);
 #ifdef USE_INSTANCING
