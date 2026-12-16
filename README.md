@@ -65,6 +65,7 @@ Open the game in the Quest Browser and press **Play in VR** on the title screen 
 - Y: VR menu (resume, trail map with travel, switch vehicle, respawn, recenter, handlebar steering for the ski bike and scooter, comfort vignette, exit VR)
 - Ski bike and scooter: lift both hands up quickly to pull a manual
 - Skis: swing your arms back like a pole push to skate along on the flats
+- Skis, snowboard and snowskate: turn your shoulders and lean your body to steer (Steering in the Y menu switches it off)
 
 ## Snowmass
 

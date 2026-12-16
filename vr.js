@@ -8,7 +8,7 @@ const VR=(()=>{
   const base=new THREE.Group();camera.add(base);base.add(cam);let needCenter=false;
   function recenter(){const e=new THREE.Euler().setFromQuaternion(cam.quaternion,'YXZ'),y=e.y;base.rotation.set(0,-y,0);base.position.copy(cam.position).applyAxisAngle(new THREE.Vector3(0,1,0),-y).negate();base.updateMatrix()}
   const ls=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}},ss_=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-  let session=null,steerMode=ls('rl2-vrsteer','stick'),vigOn=ls('rl2-vrvig','on')==='on';
+  let session=null,steerMode=ls('rl2-vrsteer','stick'),bodyMode=ls('rl2-vrbody','body'),vigOn=ls('rl2-vrvig','on')==='on';
   const saved={};
 
   // ---------- canvas panels ----------
@@ -16,7 +16,7 @@ const VR=(()=>{
     const m=new THREE.Mesh(new THREE.PlaneGeometry(pw,ph),new THREE.MeshBasicMaterial({map:t,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,fog:false}));
     m.renderOrder=1000;m.frustumCulled=false;m.visible=false;camera.add(m);return{c,x:c.getContext('2d'),t,m}}
   const HUD=panel(1024,360,.78,.274);HUD.m.position.set(0,-.46,-1);HUD.m.rotation.x=-.42;
-  const MENU=panel(1024,800,1.02,.8);MENU.m.renderOrder=1002;
+  const MENU=panel(1024,1000,1.02,1);MENU.m.renderOrder=1002;
   // speed / air vignette: a dark ring that closes in, fixed to your head
   const vigTex=canvasTex(256,256,(c,w,h)=>{const g=c.createRadialGradient(w/2,h/2,w*.24,w/2,h/2,w*.5);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.55,'rgba(0,0,0,.82)');g.addColorStop(1,'rgba(0,0,0,1)');c.fillStyle=g;c.fillRect(0,0,w,h)});
   const vig=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:vigTex,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,fog:false,opacity:0}));
@@ -50,20 +50,22 @@ const VR=(()=>{
     if(state==='paused'){menuTitle='Paused';menuNote='';items=[
       {t:'Resume',f:()=>{closeMenu();pause(false)}},
       {t:'Trail map',f:()=>openMap()},
+      {t:'Weather: '+(WX.pick==='auto'?'Today ('+WXK[WX.kind].name+')':WXK[WX.kind].name)+'  (A to change)',f:()=>{cycleWeather();try{wxUI()}catch(e){}buildItems();drawMenu()}},
       {t:'Vehicle: '+((VEHICLES.find(v=>v.id===(BUILD.vehicle||'bike'))||{}).name||'Ski bike')+'  (A to switch)',f:()=>{if(RACE||(window.MP&&MP.lms)){toast('Finish the race first');return}const i=VEHICLES.findIndex(v=>v.id===(BUILD.vehicle||'bike')),v=VEHICLES[(i+1)%VEHICLES.length];BUILD.vehicle=v.id;saveBuild();buildBikes();if(window.MP&&MP.onBuildChanged)MP.onBuildChanged();renderPauseVeh();buildItems();drawMenu()}},
       {t:'Respawn',f:()=>{closeMenu();pause(false);if(RACE)startRace(RACE.R);else if(mode==='endless')startMode('endless');else respawn(true)}}];
+      if(!canBars())items.push({t:'Steering: '+(bodyMode==='body'?'Turn and lean your body':'Thumbstick only'),f:()=>{bodyMode=bodyMode==='body'?'stick':'body';ss_('rl2-vrbody',bodyMode);buildItems();drawMenu()}});
       if(canBars())items.push({t:'Steering: '+(steerMode==='bars'?'Handlebars (twist controllers)':'Thumbstick'),f:()=>{steerMode=steerMode==='bars'?'stick':'bars';ss_('rl2-vrsteer',steerMode);buildItems();drawMenu()}});
-      items.splice(4,0,{t:'Recenter view (puts you on the bike)',f:()=>{needCenter=true;closeMenu();pause(false)}});items.push({t:'Comfort vignette: '+(vigOn?'On':'Off'),f:()=>{vigOn=!vigOn;ss_('rl2-vrvig',vigOn?'on':'off');buildItems();drawMenu()}});
+      items.splice(5,0,{t:'Recenter view (puts you on the bike)',f:()=>{needCenter=true;closeMenu();pause(false)}});items.push({t:'Comfort vignette: '+(vigOn?'On':'Off'),f:()=>{vigOn=!vigOn;ss_('rl2-vrvig',vigOn?'on':'off');buildItems();drawMenu()}});
       items.push({t:'Exit VR',f:exit})}
     else if(state==='over'){menuTitle='Run over';menuNote=$('crashMsg').textContent||'';items=[{t:'Ride again',f:()=>{closeMenu();startMode('endless')}},{t:'Exit VR',f:exit}]}
     else if(state==='title'){menuTitle='Ridgeline';menuNote='Pick a mountain on the screen after leaving VR, or ride the current one.';items=[{t:'Ride '+(RES.name||'the resort'),f:()=>{if(!fixedWorld||!fixedWorld.ready)return;closeMenu();startMode('fixed')}},{t:'Exit VR',f:exit}]}
     else{menuTitle='This menu needs the screen';menuNote='Take off the headset and use the browser window, or go back.';items=[{t:'Back',f:()=>{closeMenu();dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'}))}},{t:'Exit VR',f:exit}]}
     sel=Math.min(sel,items.length-1)}
-  function drawMenu(){const x=MENU.x,W=1024,H=800;x.clearRect(0,0,W,H);
+  function drawMenu(){const x=MENU.x,W=1024,H=1000;x.clearRect(0,0,W,H);
     x.fillStyle='rgba(14,20,30,.9)';rr(x,4,4,W-8,H-8,40);x.fill();x.textAlign='center';
     x.fillStyle='#fff';x.font='900 64px system-ui,sans-serif';x.fillText(menuTitle,W/2,100,940);
     let y=140;if(menuNote){x.font='600 30px system-ui,sans-serif';x.fillStyle='#b9c4d2';for(const l of wrap(x,menuNote,880).slice(0,2)){x.fillText(l,W/2,y+14);y+=40}y+=10}
-    items.forEach((it,i)=>{const on=i===sel;x.fillStyle=on?'#2d6fd6':'rgba(255,255,255,.09)';rr(x,90,y,W-180,82,22);x.fill();x.fillStyle='#fff';x.font=(on?'800':'600')+' 38px system-ui,sans-serif';x.fillText(it.t,W/2,y+54,W-220);y+=98});
+    const per=Math.min(98,(H-80-y)/Math.max(1,items.length)),bh=per*.84,fs=Math.round(Math.min(38,bh*.46));items.forEach((it,i)=>{const on=i===sel;x.fillStyle=on?'#2d6fd6':'rgba(255,255,255,.09)';rr(x,90,y,W-180,bh,18);x.fill();x.fillStyle='#fff';x.font=(on?'800':'600')+' '+fs+'px system-ui,sans-serif';x.fillText(it.t,W/2,y+bh/2+fs*.36,W-220);y+=per});
     x.font='600 26px system-ui,sans-serif';x.fillStyle='#8a94a2';x.fillText('Stick up or down to choose · A or trigger to select · B to go back',W/2,H-34);
     MENU.t.needsUpdate=true}
   function openMenu(){menuOn=true;sel=0;buildItems();drawMenu();
@@ -114,6 +116,7 @@ const VR=(()=>{
     edge('gR',gR>.6);
     // riding
     let st=dz(av(L,2));if(steerMode==='bars'&&canBars()){const b=barSteer(S,xrf);if(b!=null)st=clamp(st+b,-1,1)}
+    if(bodyMode==='body'&&!canBars()){const b=bodySteer(dt,S,xrf);if(b!=null)st=clamp(st+b,-1,1)}
     AX.steer=st;
     gestures(dt,S,xrf);
     keys.tuck=tR>.5||ly<-.6;keys.brake=tL>.5||ly>.6;keys.jump=gR>.5;keys.drift=gL>.5;
@@ -146,6 +149,14 @@ const VR=(()=>{
       if(low&&sw>1.1&&gest.cool<=0&&P.onGround){gest.cool=.32;gest.pole=.35;const spd=P.v.length(),k=Math.max(0,1-spd/16)*Math.min(1.8,sw*.55)*(vl>.8&&vr>.8?1.3:1);
         const f=spd>1?new THREE.Vector3(P.v.x,0,P.v.z).normalize():new THREE.Vector3(Math.sin(P.yaw),0,Math.cos(P.yaw));P.v.addScaledVector(f,k);buzz(vl>vr?S.L:S.R,.25,30)}}
     gest.prev={l,r}}
+  // ---------- ski, board and skate steering with your body: twist your shoulders (hands) and lean (head) into the turn ----------
+  const bodyC={x:null};
+  function bodySteer(dt,S,xrf){if(!xrf||state!=='ride')return null;base.updateMatrix();const head=cam.position.clone().applyMatrix4(base.matrix);
+    if(bodyC.x==null)bodyC.x=head.x;bodyC.x+=(head.x-bodyC.x)*Math.min(1,dt*.15); // slowly re-finds your centre
+    const lean=(head.x-bodyC.x)/.16;let twist=0;
+    const rs=renderer.xr.getReferenceSpace(),l=handPos(S.L,xrf,rs),r=handPos(S.R,xrf,rs);
+    if(l&&r){const dx=r.x-l.x,dz=r.z-l.z;if(Math.hypot(dx,dz)>.15)twist=-Math.atan2(-dz,dx)/.5}
+    return clamp(lean*.6+twist*.7,-1,1)}
   // ---------- trail map panel ----------
   const MAP=panel(1024,1024,1.2,1.2);MAP.m.renderOrder=1003;let mapOn=false,mapT=[],mcur={x:0,z:0},mzoom=1,mhot=null,mrot=0,mctr={x:0,z:0},mscale=1,mapDirty=true;
   function openMap(){mapOn=true;MENU.m.visible=false;MAP.m.position.copy(MENU.m.position);MAP.m.rotation.copy(MENU.m.rotation);MAP.m.visible=true;
@@ -181,7 +192,7 @@ const VR=(()=>{
   // ---------- each frame, just before drawing ----------
   function pre(dt,xrf){
     if(!session)return;
-    if(xrf){const p=xrf.getViewerPose(renderer.xr.getReferenceSpace());if(p){const t=p.transform;cam.position.set(t.position.x,t.position.y,t.position.z);cam.quaternion.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w);if(needCenter){needCenter=false;recenter()}}}
+    if(xrf){const p=xrf.getViewerPose(renderer.xr.getReferenceSpace());if(p){const t=p.transform;cam.position.set(t.position.x,t.position.y,t.position.z);cam.quaternion.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w);if(needCenter){needCenter=false;recenter();bodyC.x=null}}}
     const riding=state==='ride'||state==='crash'||state==='lift';
     if(!menuOn)HUD.m.visible=riding;
     if(riding){hudT-=dt;if(hudT<=0){hudT=.1;drawHud()}}
