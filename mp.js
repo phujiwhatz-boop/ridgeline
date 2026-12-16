@@ -3,7 +3,7 @@
 // Peer-to-peer over WebRTC (PeerJS). The host's browser is the hub: everyone sends their state to the host,
 // the host sends everyone's state back. No game server needed; PeerJS's free broker only introduces the browsers.
 (function(){
-const PFX='ridgeline-skibike-v1-',MP_VER='9.4';
+const PFX='ridgeline-skibike-v1-',MP_VER='9.5';
 const MAXP=8,SEND_HZ=15,INTERP=.12;
 const Q=new URLSearchParams(location.search);
 // for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
@@ -177,7 +177,7 @@ function updRemotes(){const now=performance.now(),rt=now-INTERP*1000;
     pv.set(lerp(a[0],s[0],big?1:u),lerp(a[1],s[1],big?1:u),lerp(a[2],s[2],big?1:u));
     qa.set(a[3],a[4],a[5],a[6]);qb.set(s[3],s[4],s[5],s[6]);qa.slerp(qb,big?1:Math.min(1,u));
     const M=r.model;M.root.position.copy(pv);M.root.quaternion.copy(qa);M.root.visible=s[12]!==2||true;
-    poseBike(M,{cf:M.restF,cr:M.restR,frameY:0,framePitch:0,steer:s[7],whip:s[8],crouch:s[9],lean:s[10],absorb:0,skiF:0,skiR:0,push:Math.abs(s[19]||0),pushSide:s[19]<0?-1:1,tk:parseTk(s[20]),crash:s[12]===3?1:0});
+    poseBike(M,{cf:M.restF,cr:M.restR,frameY:0,framePitch:0,steer:s[7],whip:s[8],crouch:s[9],lean:s[10],absorb:0,skiF:0,skiR:0,push:Math.abs(s[19]||0),pushSide:s[19]<0?-1:1,tk:parseTk(s[20]),crash:s[12]===3?1:0,spd:(s[13]||0)/3.6});
     if(s[12]===3&&!r.crashed){r.crashed=true;for(let q=0;q<40;q++)emit(s[0]+(Math.random()-.5),s[1]+.2,s[2]+(Math.random()-.5),(Math.random()-.5)*6,1+Math.random()*3,(Math.random()-.5)*6)}else if(s[12]!==3)r.crashed=false;M.tiltG.rotation.x=s[11]||0;
     if(s[12]===2){M.root.position.y-=.45;poseBike(M,{cf:M.restF,cr:M.restR,frameY:0,framePitch:0,steer:0,whip:0,crouch:.9,lean:0,absorb:.25,skiF:0,skiR:0})} // sitting on the chair
     // name tag

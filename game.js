@@ -511,7 +511,7 @@ function fovTo(f,dt){fov+=(f-fov)*Math.min(1,dt*3);camera.fov=fov;camera.updateP
 const rm=new THREE.Matrix4(),rF=V3(),rU=V3(),rR=V3();
 function posePlayer(R,dt){
   poseBike(R,{cf:SU.cf,cr:SU.cr,frameY:SU.ym,framePitch:SU.pitch,steer:steerA,whip:P.onGround?0:P.whip*.95,skiF:SU.skiF-SU.pitch,skiR:SU.skiR-SU.pitch,
-    crouch:clamp((keys.tuck&&P.onGround&&P.v.length()>7?.55:0)+P.charge*1.3+(P.man?.15:0)+P.edgeVis*.25,0,1),lean:P.onGround?P.lean:0,absorb:SU.absorb,push:P.pushPh||0,pushSide:P.pushSide||1,tk:trickPose(),crash:state==='crash'?Math.min(1,P.crashT*5):0});
+    crouch:clamp((keys.tuck&&P.onGround&&P.v.length()>7?.55:0)+P.charge*1.3+(P.man?.15:0)+P.edgeVis*.25,0,1),lean:P.onGround?P.lean:0,absorb:SU.absorb,push:P.pushPh||0,pushSide:P.pushSide||1,tk:trickPose(),crash:state==='crash'?Math.min(1,P.crashT*5):0,air:!P.onGround&&state==='ride'?1:0,spd:P.v.length()});
   R.tiltG.rotation.x=P.manA;
 }
 // rider orientation (shared with multiplayer so friends see exactly how you're rotated)
@@ -524,7 +524,7 @@ function riderQuat(q){
   const ca=Math.cos(a),sa=Math.sin(a);tmp.copy(rU).multiplyScalar(ca).addScaledVector(rR,sa);rR.multiplyScalar(ca).addScaledVector(rU,-sa);rU.copy(tmp);
   rm.makeBasis(rR,rU,tmp2.copy(rF).negate());return q.setFromRotationMatrix(rm)}
 function poseParams(){return{cf:SU.cf,cr:SU.cr,frameY:SU.ym,framePitch:SU.pitch,steer:steerA,whip:P.onGround?0:P.whip*.95,skiF:SU.skiF-SU.pitch,skiR:SU.skiR-SU.pitch,
-    crouch:clamp((keys.tuck&&P.onGround&&P.v.length()>7?.55:0)+P.charge*1.3+(P.man?.15:0)+P.edgeVis*.25,0,1),lean:P.onGround?P.lean:0,absorb:SU.absorb,man:P.manA,push:P.pushPh||0,pushSide:P.pushSide||1,tk:trickPose(),crash:state==='crash'?Math.min(1,P.crashT*5):0}}
+    crouch:clamp((keys.tuck&&P.onGround&&P.v.length()>7?.55:0)+P.charge*1.3+(P.man?.15:0)+P.edgeVis*.25,0,1),lean:P.onGround?P.lean:0,absorb:SU.absorb,man:P.manA,push:P.pushPh||0,pushSide:P.pushSide||1,tk:trickPose(),crash:state==='crash'?Math.min(1,P.crashT*5):0,air:!P.onGround&&state==='ride'?1:0,spd:P.v.length()}}
 function posRider(R,dt){
   if(P.onGround||state==='crash'){rF.copy(fw);rU.copy(smN)}
   else{const c=Math.cos(P.flip),s=Math.sin(P.flip);tmp.set(Math.sin(P.yaw),0,Math.cos(P.yaw));rF.copy(tmp).multiplyScalar(c);rF.y-=s;rU.copy(tmp).multiplyScalar(s);rU.y+=c}
@@ -756,7 +756,8 @@ function frame(now){
   if(state==='ride'||state==='lift'||state==='crash')updWeather(dt);P.face*=Math.exp(-1.6*dt);faceEl.style.opacity=camMode==='fp'&&state==='ride'?Math.min(.85,P.face):0;
   updSpray(dt);updFlakes(dt,state==='ride'?P.v:V3());tracks.flush();
   if(ac){const t=ac.currentTime,on=state==='ride'&&P.onGround,spd=P.v.length();
-    windG.gain.setTargetAtTime(state==='ride'||state==='lift'?clamp(spd*spd*.0004+.01+WX.wind*.012,0,.4):0,t,.1);windF.frequency.setTargetAtTime(250+spd*45,t,.1);
+    if(state==='lift'){const gust=.65+.35*Math.sin(t*.7)*Math.sin(t*1.9+1);windG.gain.setTargetAtTime(clamp(.006+WX.wind*.011*gust,0,.09),t,.4);windF.frequency.setTargetAtTime(220+WX.wind*55*gust,t,.4)}
+    else{windG.gain.setTargetAtTime(state==='ride'?clamp(spd*spd*.0004+.01+WX.wind*.012,0,.4):0,t,.1);windF.frequency.setTargetAtTime(250+spd*45,t,.1)}
     hissG.gain.setTargetAtTime(on&&P.mode==='carve'?clamp(P.edgeVis*spd*.012,0,.2):0,t,.05);
     scrapeG.gain.setTargetAtTime(on?clamp((P.mode==='hockey'?spd*.03:P.mode==='drift'?P.slip*spd*.025:P.slip*spd*.01),0,.45):0,t,.05);
     scrapeF.frequency.setTargetAtTime(P.mode==='hockey'?900:1500,t,.1)}

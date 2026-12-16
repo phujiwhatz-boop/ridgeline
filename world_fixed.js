@@ -342,10 +342,10 @@ class FixedWorld{
   cum(pts){const c=[0];for(let i=1;i<pts.length;i++)c.push(c[i-1]+pts[i].distanceTo(pts[i-1]));return c}
   along(pts,cum,s,out){s=clamp(s,0,cum[cum.length-1]);let i=1;while(i<cum.length-1&&cum[i]<s)i++;const t=(s-cum[i-1])/(cum[i]-cum[i-1]||1);return out.copy(pts[i-1]).lerp(pts[i],t)}
   updateLift(time,hp){const ZS=V3(1e-4,1e-4,1e-4);
-    const m=new THREE.Matrix4(),p=V3(),q=new THREE.Quaternion(),e=new THREE.Euler(),one=V3(1,1,1);
+    const m=new THREE.Matrix4(),p=V3(),q=new THREE.Quaternion(),e=new THREE.Euler(0,0,0,'YXZ'),one=V3(1,1,1),wv=clamp(typeof WX!=='undefined'?WX.wind:1,0,6);
     for(const L of this.lifts){if(!L.chairs)continue;const L1=L.cumUp[L.cumUp.length-1],L2=L.cumDn[L.cumDn.length-1],tot=L1+L2;
       const sp=LIFT_SPD[L.type]||5;for(let i=0;i<L.n;i++){const s=(time*sp+i*tot/L.n)%tot,up=s<L1;if(up)this.along(L.up,L.cumUp,s,p);else this.along(L.dn,L.cumDn,L2-(s-L1),p);
-        e.set(0,up?L.yaw+Math.PI:L.yaw,0);q.setFromEuler(e);const near=hp&&Math.hypot(p.x-hp.x,p.z-hp.z)<7&&Math.abs(p.y-hp.y)<9;m.compose(p,q,near?ZS:one);L.chairs.setMatrixAt(i,m)
+        e.set(L.surf?0:wv*.012*Math.sin(time*.9+i*2.3),up?L.yaw+Math.PI:L.yaw,L.surf?0:wv*.03*Math.sin(time*1.1+i*1.7)+wv*.012);q.setFromEuler(e);const near=hp&&Math.hypot(p.x-hp.x,p.z-hp.z)<7&&Math.abs(p.y-hp.y)<9;m.compose(p,q,near?ZS:one);L.chairs.setMatrixAt(i,m)
         if(L.riders){const v=(i*7+L.id)%10,full=up&&!near&&v<7;for(let k=0;k<3;k++){m.compose(p,q,full&&v%3===k?one:ZS);L.riders[k].setMatrixAt(i,m)}}}
       L.chairs.instanceMatrix.needsUpdate=true;if(L.riders)for(const r of L.riders)r.instanceMatrix.needsUpdate=true}
   }

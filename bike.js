@@ -111,6 +111,15 @@ function poseSki(B,c){
 }
 // a pushing foot: plants beside the vehicle and sweeps back, then lifts and swings forward again
 function pushFoot(p,x,z0,z1,gy,out){if(p<.55){const u=p/.55;return out.set(x,gy+.05,z0+(z1-z0)*u)}const u=(p-.55)/.45;return out.set(x,gy+.05+.2*Math.sin(u*Math.PI),z1+(z0-z1)*u)}
+// lively board arms: the lead arm points down the board and drops toward the snow on toeside turns,
+// both come up and forward on heelside turns, tuck in at speed, spread out for balance in the air, and sway a little
+function boardArm(B,c,s,cr){const ln=clamp(c.lean||0,-1,1),sp=clamp((c.spd||0)/22,0,1),t=performance.now()/1000;
+  B._air=(B._air||0)+(((c.air?1:0))-(B._air||0))*.12;const air=B._air,o=_v[19];
+  if(s<0)o.set(.16+Math.abs(ln)*.14,-.3-ln*.14,-.38-(ln<0?-ln*.1:0)-sp*.06);
+  else o.set(.06+Math.max(0,-ln)*.2+Math.max(0,ln)*.06,-.4+Math.abs(ln)*.12,.28+ln*.12);
+  o.x+=(c.steer||0)*.08;o.lerp(_v[18].set(.24,-.44,s*.12),cr*.55);
+  if(air>.01)o.lerp(_v[18].set(.06,.02+.05*Math.sin(t*6+s),s*.55),.65*air);
+  o.y+=.025*Math.sin(t*2.1+s*1.3)*(1-air);return o}
 // ---------- snowskate pose: sideways stance, knees bent toward the toe edge, arms out ----------
 function poseSkate(B,c){
   B.frameG.position.copy(B.BAR).negate();B.frameG.position.y+=c.frameY||0;B.whipG.rotation.set(0,0,0);B.frameG.rotation.set(c.framePitch||0,0,0);
@@ -134,7 +143,7 @@ function poseSkate(B,c){
     if(s>0&&c.push)pushFoot(c.push,fR.x+.3,-.12,.55,gy,foot);
     const knee=ik(hip,foot,.46,.46,V3(.7,.1,s*.2),_v[12]);setSeg(th,hip,knee,.075);setSeg(shn,knee,foot,.06);kn.position.copy(knee);
     bt.position.copy(foot).add(V3(0,-.03,0));bt.rotation.set(0,Math.PI/2*.85,0);
-    const shp=_v[13].copy(sh).add(V3(0,-.03,s*.19)),hand=_v[14].copy(shp).add(V3(.12-(c.lean||0)*.15,-.42+cr*.1,s*.32));
+    const shp=_v[13].copy(sh).add(V3(0,-.03,s*.19)),hand=_v[14].copy(shp).add(boardArm(B,c,s,cr));
     if(s>0&&(tk.indy||0))hand.lerp(gToe,tk.indy);if(s<0&&(tk.melon||mth))hand.lerp(gHeel,Math.max(tk.melon||0,mth));
     if(c.crash)hand.lerp(_v[18].copy(shp).add(V3(s*.62,.05,.15)),c.crash);
     const elb=ik(shp,hand,.3,.3,V3(0,-.2,s),_v[15]);hd.position.copy(hand);
