@@ -3,7 +3,8 @@
 (function(){
 const TRACKS=[["Alpine Descent","music/alpine-descent.m4a"],["Alpine Game II","music/alpine-game-ii.m4a"],["Alpine Game","music/alpine-game.m4a"],["Alpine Glide","music/alpine-glide.m4a"],
   ["Downhill Serenity","music/downhill-serenity.m4a"],["Easy Descent II","music/easy-descent-ii.m4a"],["Easy Descent","music/easy-descent.m4a"],["Fresh Powder Glide","music/fresh-powder-glide.m4a"],
-  ["Fresh Snow Turns","music/fresh-snow-turns.m4a"],["Gliding Downhill","music/gliding-downhill.m4a"]];
+  ["Fresh Snow Turns","music/fresh-snow-turns.m4a"],["Gliding Downhill","music/gliding-downhill.m4a"],
+  ["Alpine Descent II","music/alpine-descent-ii.m4a"],["Alpine Flow","music/alpine-flow.m4a"],["Alpine Morning","music/alpine-morning.m4a"],["Alpine Turns","music/alpine-turns.m4a"],["Descent Through Snow","music/descent-through-snow.m4a"],["Descent Through Snow II","music/descent-through-snow-ii.m4a"],["Downhill in the Snow","music/downhill-in-the-snow.m4a"],["Downhill in the Snow II","music/downhill-in-the-snow-ii.m4a"],["Gliding Downhill II","music/gliding-downhill-ii.m4a"],["Gliding Over Snow","music/gliding-over-snow.m4a"]];
 const M=window.MUSIC={on:true,vol:.55,order:[],i:-1,a:null,started:false,fade:null};
 try{const s=JSON.parse(localStorage.getItem('rl2-music')||'{}');if(s.on===false)M.on=false;if(typeof s.vol==='number')M.vol=s.vol}catch(e){}
 function save(){try{localStorage.setItem('rl2-music',JSON.stringify({on:M.on,vol:M.vol}))}catch(e){}}
