@@ -6,7 +6,7 @@
 <div id="st">starting…</div>
 <script>
 const Q=new URLSearchParams(location.search);
-const LON0=+Q.get('lon0'),LAT0=+Q.get('lat0'),BB=Q.get('bbox'),W=+(Q.get('w')||1600); // bbox = s,w,n,e
+const ROADS=Q.get('roads')==='1',RCL=/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|track)/,LON0=+Q.get('lon0'),LAT0=+Q.get('lat0'),BB=Q.get('bbox'),W=+(Q.get('w')||1600); // bbox = s,w,n,e
 const phi=LAT0*Math.PI/180,MX=111412.84*Math.cos(phi)-93.5*Math.cos(3*phi),MZ=111132.92-559.82*Math.cos(2*phi)+1.175*Math.cos(4*phi);
 const loc=(lon,lat)=>[Math.round((lon-LON0)*MX),Math.round(-(lat-LAT0)*MZ)];
 const st=document.getElementById('st');
@@ -16,12 +16,12 @@ const st=document.getElementById('st');
   for(let a=S;a<N;a+=D)for(let b=Wl;b<E;b+=D)tl.push([b,a,Math.min(E,b+D),Math.min(N,a+D)]);
   for(const t of tl){st.textContent='tile '+(++k)+'/'+tl.length;let r=null;for(let tr=0;tr<4&&!(r&&r.ok);tr++){try{r=await fetch('https://api.openstreetmap.org/api/0.6/map.json?bbox='+t.join(','))}catch(e){r=null}if(!(r&&r.ok))await new Promise(z=>setTimeout(z,1500))}
     if(!r||!r.ok){document.title='ERROR tile '+t;st.textContent='ERROR tile '+t+' '+(r&&r.status);return}
-    const j=await r.json();for(const e of j.elements){if(e.type==='node')nodes.set(e.id,e);else if(e.type==='way'){const g=e.tags||{};if(g['piste:type']||g.aerialway)wy.set(e.id,e)}else if(e.type==='relation'){const g=e.tags||{};if(g['piste:type'])rl.set(e.id,e)}}}
+    const j=await r.json();for(const e of j.elements){if(e.type==='node')nodes.set(e.id,e);else if(e.type==='way'){const g=e.tags||{};if(g['piste:type']||g.aerialway||(ROADS&&g.highway&&RCL.test(g.highway)))wy.set(e.id,e)}else if(e.type==='relation'){const g=e.tags||{};if(g['piste:type'])rl.set(e.id,e)}}}
   const js={elements:[...[...wy.values()].map(e=>({type:'way',id:e.id,tags:e.tags,geometry:e.nodes.map(n=>nodes.get(n)).filter(Boolean).map(n=>({lon:n.lon,lat:n.lat}))})),...rl.values()]};
   const ways=[],rels=[];
   for(const e of js.elements){const t=e.tags||{};
     if(e.type==='way'&&e.geometry){const p=[];let last=null;e.geometry.forEach((g,i)=>{const c=loc(g.lon,g.lat);if(!last||i===e.geometry.length-1||Math.hypot(c[0]-last[0],c[1]-last[1])>=6){p.push(c);last=c}});
-      ways.push({id:e.id,n:t.name||t['piste:name']||'',pt:t['piste:type']||'',d:t['piste:difficulty']||'',g:t['piste:grooming']||'',a:t.aerialway||'',ar:t.area||'',oc:t['aerialway:occupancy']||'',rf:t.ref||'',p:p.flat()})}
+      ways.push({id:e.id,n:t.name||t['piste:name']||'',pt:t['piste:type']||'',d:t['piste:difficulty']||'',g:t['piste:grooming']||'',a:t.aerialway||'',ar:t.area||'',oc:t['aerialway:occupancy']||'',rf:t.ref||'',hw:t.highway||'',p:p.flat()})}
     else if(e.type==='relation')rels.push({id:e.id,n:t.name||t['piste:name']||'',pt:t['piste:type']||'',d:t['piste:difficulty']||'',g:t['piste:grooming']||'',m:(e.members||[]).filter(m=>m.type==='way').map(m=>m.ref)})}
   const bytes=new TextEncoder().encode(JSON.stringify({lon0:LON0,lat0:LAT0,MX,MZ,ways,rels}));
   const n=bytes.length+4,H=Math.ceil(n/3/W),cv=document.createElement('canvas');cv.width=W;cv.height=H;cv.style.cssText=`display:block;width:${W/devicePixelRatio}px;height:${H/devicePixelRatio}px;image-rendering:pixelated`;
