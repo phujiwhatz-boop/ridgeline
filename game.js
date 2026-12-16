@@ -1,9 +1,14 @@
 // FPS counter: frames per second over the last half second, plus the slowest frame (spikes you feel as stutter)
 let FPS_ON=true;try{FPS_ON=localStorage.getItem('rl2-fps')!=='0'}catch(e){}
 const FPSC={n:0,t0:0,last:0,worst:0,val:0,tick(now){if(!this.last){this.last=this.t0=now;return}const d=now-this.last;this.last=now;this.n++;if(d>this.worst)this.worst=d;
-  if(now-this.t0>=500){this.val=this.n*1000/(now-this.t0);const box=$('fpsBox');if(box){box.style.display=FPS_ON?'':'none';
-    if(FPS_ON){const f=Math.round(this.val);box.textContent=f+' FPS · '+(1000/this.val).toFixed(1)+' ms · worst '+Math.round(this.worst)+' ms';box.style.color=f>=55?'#8ef0a0':f>=30?'#ffd76a':'#ff7a6a'}}
+  if(now-this.t0>=500){this.val=this.n*1000/(now-this.t0);if(this.worst<250)dynRes(this.val);const box=$('fpsBox');if(box){box.style.display=FPS_ON?'':'none';
+    if(FPS_ON){const f=Math.round(this.val);box.textContent=f+' FPS · '+(1000/this.val).toFixed(1)+' ms · worst '+Math.round(this.worst)+' ms'+(DYNRES<1?' · res '+Math.round(DYNRES*100)+'%':'');box.style.color=f>=55?'#8ef0a0':f>=30?'#ffd76a':'#ff7a6a'}}
     this.n=0;this.t0=now;this.worst=0}}};
+// adaptive resolution (High/Ultra, not in VR): two slow half-seconds in a row step down 10%, sustained headroom steps back up
+let dynSlow=0,dynFast=0;function dynRes(f){if(XRON||document.hidden||!QUALITY.high){if(DYNRES!==1&&!XRON){DYNRES=1;renderer.setPixelRatio(qRatio());renderer.setSize(innerWidth,innerHeight)}return}
+  if(f<42)dynSlow++;else dynSlow=0;if(f>57)dynFast++;else dynFast=0;let d=0;
+  if(dynSlow>=2&&DYNRES>.6){d=-.1;dynSlow=0}else if(dynFast>=8&&DYNRES<1){d=.1;dynFast=0}
+  if(d){DYNRES=Math.round(Math.min(1,Math.max(.6,DYNRES+d))*10)/10;renderer.setPixelRatio(qRatio());renderer.setSize(innerWidth,innerHeight)}}
 function syncFps(){for(const id of['optFps','pFps']){const e=$(id);if(e)e.textContent='FPS counter: '+(FPS_ON?'On':'Off')}const b=$('fpsBox');if(b)b.style.display=FPS_ON?'':'none'}
 function toggleFps(){FPS_ON=!FPS_ON;try{localStorage.setItem('rl2-fps',FPS_ON?'1':'0')}catch(e){}syncFps()}
 'use strict';

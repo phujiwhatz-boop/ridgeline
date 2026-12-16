@@ -27,7 +27,8 @@ const UP=V3(0,1,0);
 
 // ---------- renderer / scene ----------
 const QUALITY={high:true,ultra:false};try{const q=localStorage.getItem('rl2-q');QUALITY.high=q!=='low';QUALITY.ultra=q==='ultra'}catch(e){}
-const qRatio=()=>QUALITY.ultra?Math.min(devicePixelRatio,2):QUALITY.high?Math.min(devicePixelRatio,1.75):1;
+// DYNRES scales resolution down (to 60% at most) when the frame rate sags, and back up when there's room again
+let DYNRES=1;const qRatio=()=>(QUALITY.ultra?Math.min(devicePixelRatio,2):QUALITY.high?Math.min(devicePixelRatio,1.75):1)*DYNRES;
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(qRatio());
 renderer.setSize(innerWidth,innerHeight);
