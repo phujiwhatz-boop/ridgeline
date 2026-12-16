@@ -221,6 +221,63 @@ function chaletGeo(w,d,h,wall){
   P.push({g:UNIT_BOX,m:M4(w/4,h+Math.tan(pitch)*w/2*.6,d/4,0,0,0,.7,2.2,.7),c:C(0x6b6b6b)});
   return mergeParts(P);
 }
+// buildings: one material that reads each surface's colour and adds the detail that surface should have —
+// logs and planks on wood, block courses on stone, ribs on metal sheds, siding on painted walls, seams on roofs, and
+// windows with frames, sky reflections and the odd warm-lit room. No textures to load.
+const bldMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.75});
+bldMat.onBeforeCompile=sh=>{skyHook(sh);
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vBP;varying vec3 vBN;')
+    .replace('#include <begin_vertex>','#include <begin_vertex>\nvBP=(modelMatrix*vec4(position,1.)).xyz;vBN=normalize(mat3(modelMatrix)*normal);');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vBP;varying vec3 vBN;
+float bh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float bn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(bh(i),bh(i+vec2(1,0)),f.x),mix(bh(i+vec2(0,1)),bh(i+1.),f.x),f.y);}
+float BK=0.;vec3 BNP=vec3(0.);vec3 BEC=vec3(0.);float BEm=0.;float BRo=-1.;float BMe=0.;`)
+    .replace('#include <color_fragment>',`#include <color_fragment>
+{vec3 c=diffuseColor.rgb;{vec3 c0=c;c=pow(max(c,0.),vec3(1./2.2));}float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b)),sat=(mx-mn)/(mx+1e-3),lum=dot(c,vec3(.3,.59,.11));vec3 cL=diffuseColor.rgb;
+vec3 N=normalize(vBN);float vert=1.-smoothstep(.35,.6,abs(N.y));vec2 tg=normalize(vec2(-N.z,N.x)+1e-5);float u=dot(vBP.xz,tg),v=vBP.y;
+float dist=length(vBP-cameraPosition),fd=1.-smoothstep(60.,220.,dist);
+bool glass=c.b>c.r+.12&&c.b>.6;bool warm=c.r>.9&&c.g>.6&&c.b<.6&&c.b>.35&&sat>.3;bool wood=c.r>c.g&&c.g>c.b&&sat>.25&&mx<.8&&mx>.3&&!warm;
+bool snow=mn>.85;bool dark=mx<.4;bool grey=sat<.12&&!snow;
+if((glass||warm)&&vert>.5){
+  // panes: a frame every 1.1 m across and 1.0 m up, with a thin mullion
+  vec2 q=vec2(u/1.1,(v+.15)/1.0);vec2 f=abs(fract(q)-.5);float fr=step(.43,max(f.x*1.0,f.y*1.06));
+  float lit=step(.72,bh(floor(q)+floor(vBP.xz*.05)*3.1));
+  vec3 Vd=normalize(vBP-cameraPosition);vec3 R=reflect(Vd,N);float sk=clamp(R.y*1.5+.25,0.,1.);
+  vec3 refl=mix(vec3(.55,.62,.68),mix(vec3(.75,.84,.93),vec3(.32,.5,.78),sk),smoothstep(-.1,.3,R.y));
+  float fres=.35+.6*pow(1.-max(dot(-Vd,N),0.),3.);
+  vec3 inside=warm?vec3(1.,.78,.45):mix(vec3(.08,.1,.13),vec3(1.,.8,.5),lit*.85);
+  float glow=warm?.55:lit*.6;BEC=(refl*fres*(warm?.35:.85)+inside*glow*(1.-fres*.5))*(1.-fr);
+  c=mix(vec3(.2,.22,.25),vec3(.42,.34,.28),fr);BRo=mix(.08,.7,fr);BK=1.;
+}else if(wood&&vert>.5){
+  // logs/planks: 0.3 m courses with a dark groove, each a slightly different tone, wood grain along it
+  float vv=v/.3;float k=floor(vv),fy=fract(vv);float gr=smoothstep(.0,.09,fy)*smoothstep(1.,.88,fy);
+  float tone=.86+.22*bh(vec2(k,floor(u/4.7+bh(vec2(k,3.))*3.)));float grain=.9+.1*bn(vec2(u*1.6,vv*7.+k*5.))+.05*sin(u*9.+bn(vec2(u*.7,k))*6.);
+  c*=mix(1.,tone*grain,fd)*mix(.55,1.,gr);BNP=vec3(0.,(fy-.5)*1.4*fd,0.);BK=1.;
+}else if(grey&&lum>.4&&lum<.6&&c.b<c.r+.03&&vert>.5){
+  // stone: staggered blocks with mortar
+  float vv=v/.45,k=floor(vv);float uu=u/.9+mod(k,2.)*.5;vec2 f=vec2(fract(uu),fract(vv));float mor=smoothstep(0.,.06,f.x)*smoothstep(1.,.94,f.x)*smoothstep(0.,.1,f.y)*smoothstep(1.,.9,f.y);
+  c*=mix(1.,(.82+.3*bh(vec2(floor(uu),k)))*(.92+.12*bn(vBP.xz*2.+v)),fd);c=mix(c*.62,c,mix(1.,mor,fd));BK=1.;BRo=.92;
+}else if(grey&&c.b>c.r&&lum>.45&&lum<.66&&vert>.5){
+  // corrugated metal: vertical ribs
+  float rr=sin(u*15.7);c*=1.+rr*.06*fd;BNP=vec3(rr*.5*fd,0.,0.);BRo=.42;BMe=.55;BK=1.;
+}else if(wood&&N.y>.9){
+  // decks: floorboards with gaps
+  float w=vBP.x+vBP.z*.0;float fx=fract(w/.16);c*=mix(1.,(.88+.2*bh(vec2(floor(w/.16),floor(vBP.z/3.1))))*mix(.6,1.,smoothstep(0.,.1,fx)),fd);BK=1.;
+}else if(dark&&vert<.5&&N.y>.15){
+  // roofs: standing seams every 0.5 m running down the slope, slight streaks
+  vec2 dn=normalize(N.xz+1e-4);float w=dot(vBP.xz,vec2(-dn.y,dn.x));float sm=smoothstep(.04,0.,abs(fract(w/.5)-.5)-.44);
+  c*=(1.+sm*.35*fd)*(.94+.08*bn(vec2(w*2.,dot(vBP.xz,dn)*.3)));BK=1.;BRo=.55;
+}else if(!snow&&vert>.5&&!dark){
+  // painted walls: horizontal siding boards
+  float fy=fract(v/.22);c*=mix(1.,mix(.86,1.,smoothstep(0.,.12,fy)),fd)*(.97+.05*bn(vec2(u*.5,v*.5)));BK=1.;
+}else if(snow){c*=.97+.05*bn(vBP.xz*3.);}
+diffuseColor.rgb=pow(max(c,0.),vec3(2.2));}`)
+    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nif(BRo>=0.)roughnessFactor=BRo;')
+    .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=max(metalnessFactor,BMe);')
+    .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nif(BK>.5&&dot(BNP,BNP)>0.){vec3 N0=normalize(vBN);vec2 tg0=normalize(vec2(-N0.z,N0.x)+1e-5);vec3 T=vec3(tg0.x,0.,tg0.y);normal=normalize(normal+(viewMatrix*vec4(T*BNP.x*.35+vec3(0.,1.,0.)*BNP.y*.35,0.)).xyz);}')
+    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=BEC;');
+};
 const winMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8,emissive:C(0x000000)});
 
 // ---------- signs ----------

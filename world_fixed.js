@@ -248,7 +248,7 @@ class FixedWorld{
     // village
     const r=rng(99),walls=[C(0x8a5a3a),C(0x9c6b45),C(0x7a4b30),C(0xb08560)];
     const spots=RES.huts||[];
-    spots.forEach(([x,z,w,d,h],i)=>{const m=new THREE.Mesh(chaletGeo(w,d,h,walls[i%4]),vcSmooth),y0=this.Hbase(x,z)-.2;m.position.set(x,y0,z);m.rotation.y=(r()-.5)*.5+(i%2?Math.PI/2:0);m.castShadow=true;m.receiveShadow=true;G.add(m);
+    spots.forEach(([x,z,w,d,h],i)=>{const m=new THREE.Mesh(chaletGeo(w,d,h,walls[i%4]),bldMat),y0=this.Hbase(x,z)-.2;m.position.set(x,y0,z);m.rotation.y=(r()-.5)*.5+(i%2?Math.PI/2:0);m.castShadow=true;m.receiveShadow=true;G.add(m);
       const rf=this.addRoof({x,z,ry:m.rotation.y,w,d,h,y0,ov:.6,ovz:.6});this.buildings.push({x,z,r:Math.max(w,d)*.6,roof:rf})});
     this.buildRampHuts(G,walls);
     this.buildExtras(G);
@@ -280,7 +280,7 @@ class FixedWorld{
     if(tops.length){const t=tops[0];place(BLD.patrol(),spot(t.x,t.z,25,90,{w:9,d:7}));place(BLD.tower(),spot(t.x,t.z,35,140,{w:3,d:3}))}
     const mids=tops.slice(1).filter((t,i)=>i%2===0).slice(0,3);for(const t of mids)place(BLD.restaurant(),spot(t.x,t.z,35,140,{w:22,d:24}));
     if(tops.length>4)place(BLD.patrol(),spot(tops[1].x,tops[1].z,25,90,{w:9,d:7}));
-    if(!parts.length)return;const g=mergeParts(parts),m=new THREE.Mesh(g,vcSmooth);m.castShadow=true;m.receiveShadow=true;G.add(m);this.extraBuildings=parts.length}
+    if(!parts.length)return;const g=mergeParts(parts),m=new THREE.Mesh(g,bldMat);m.castShadow=true;m.receiveShadow=true;G.add(m);this.extraBuildings=parts.length}
   buildRampHuts(G,walls){const r=rng(314),cands=[];
     for(const run of RUNS){if(run.kind==='trail'||run.kind==='powder'||!(run.diff==='green'||run.diff==='blue'||run.diff==='park'))continue;const pa=this.paths[run.id],e=[pa.xs[pa.n],pa.zs[pa.n]];
       if(!VILLAGES.some(v=>Math.hypot(e[0]-v.x,e[1]-v.z)<v.hw+260))continue;
@@ -293,7 +293,7 @@ class FixedWorld{
       if(!inPoly(x,z,BOUNDARY)||[[0,0],[-fx*20,-fz*20],[-fx*40,-fz*40],[fx*8,fz*8]].some(([a,b])=>this.pd[this.cell(x+a,z+b)]<9))continue;
       if(LIFTS.some(L=>{const lx=L.T.x-L.B.x,lz=L.T.z-L.B.z,l2=lx*lx+lz*lz,t=clamp(((x-L.B.x)*lx+(z-L.B.z)*lz)/l2,0,1);return Math.hypot(x-L.B.x-lx*t,z-L.B.z-lz*t)<40})||this.buildings.some(b=>Math.hypot(b.x-x,b.z-z)<30))continue;
       // ridge across the fall line: local +x points downhill along the run
-      const ry=Math.atan2(-fz,fx),y0=this.Hbase(x,z)-.4,m=new THREE.Mesh(chaletGeo(w,d,h,walls[made%4]),vcSmooth);m.position.set(x,y0,z);m.rotation.y=ry;m.castShadow=true;m.receiveShadow=true;G.add(m);
+      const ry=Math.atan2(-fz,fx),y0=this.Hbase(x,z)-.4,m=new THREE.Mesh(chaletGeo(w,d,h,walls[made%4]),bldMat);m.position.set(x,y0,z);m.rotation.y=ry;m.castShadow=true;m.receiveShadow=true;G.add(m);
       const rf=this.addRoof({x,z,ry,w,d,h,y0,ov:.6,ovz:.6});this.buildings.push({x,z,r:Math.max(w,d)*.6,roof:rf});
       const lx=x-fx*(w/2+.6),lz=z-fz*(w/2+.6),kh=Math.max(1.2,y0+h-.12-this.Hbase(lx,lz)),k={id:1000+made,park:-1,x:lx,z:lz,dx:fx,dz:fz,h:kh,len:Math.max(12,kh*3),hw:d/2,size:'Roof'};
       this.kickers.push(k);G.add(makeKickerMesh(k,this.H,this.Hbase));for(let u=0;u<k.len;u+=3)for(let q=-k.hw;q<=k.hw;q+=3)this.free[this.cell(lx-fx*u-fz*q,lz-fz*u+fx*q)]=1;
