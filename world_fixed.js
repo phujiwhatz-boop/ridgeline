@@ -25,16 +25,16 @@ class FixedWorld{
   async build(progress){
     const{nx,nz,x0,z0,res}=FX,N=nx*nz;
     progress(.02);await sleep();
-    const fill=buildFill();
+    const fill=buildFill(),SMOOTH=RES.smooth||0,DETK=RES.detK!=null?RES.detK:1;
     const low=new Float32Array(N),det=new Float32Array(N);
     this.h=new Float32Array(N);this.gr=new Float32Array(N);this.gdx=new Float32Array(N);this.gdz=new Float32Array(N);
     this.pd=new Float32Array(N).fill(1e9);this.pid=new Uint8Array(N);this.free=new Uint8Array(N);
-    for(let j=0;j<nz;j++){const z=z0+j*res;for(let i=0;i<nx;i++){const x=x0+i*res,k=j*nx+i;low[k]=terrainRaw(x,z)+fill(x,z);det[k]=rawDet(x,z)}
+    for(let j=0;j<nz;j++){const z=z0+j*res;for(let i=0;i<nx;i++){const x=x0+i*res,k=j*nx+i;low[k]=terrainRaw(x,z)+fill(x,z);det[k]=rawDet(x,z)*DETK}
       if(j%60===0){progress(.05+.42*j/nz);await sleep()}}
     const lowAt=(x,z)=>{let fx=clamp((x-x0)/res,0,nx-1.001),fz=clamp((z-z0)/res,0,nz-1.001);const i=fx|0,j=fz|0,u=fx-i,w=fz-j,k=j*nx+i;
       const a=low[k],b=low[k+1],c=low[k+nx],d=low[k+nx+1];return a+(b-a)*u+((c+(d-c)*u)-(a+(b-a)*u))*w};
     this.lowAt=lowAt;
-    const cH=new Float32Array(N);this.paths={};let ri=0;
+    const cH=new Float32Array(N),pd2=SMOOTH?new Float32Array(N).fill(1e9):null,cH2=SMOOTH?new Float32Array(N):null;this.paths={};let ri=0;
     for(const run of RUNS){
       const curve=new THREE.CatmullRomCurve3(run.pts.map(p=>V3(p[0],0,p[1])),false,'centripetal');
       const len=curve.getLength(),n=Math.ceil(len/4),pts=curve.getSpacedPoints(n);
@@ -50,10 +50,13 @@ class FixedWorld{
         const j0=Math.max(0,Math.floor((Math.min(az,bz)-R-z0)/res)),j1=Math.min(nz-1,Math.ceil((Math.max(az,bz)+R-z0)/res));
         for(let j=j0;j<=j1;j++){const z=z0+j*res;for(let i=i0;i<=i1;i++){const x=x0+i*res;
           let t=((x-ax)*dx+(z-az)*dz)/(L2||1);t=t<0?0:t>1?1:t;const d=Math.hypot(x-ax-dx*t,z-az-dz*t)-hw,k=j*nx+i;
-          if(d<this.pd[k]){this.pd[k]=d;this.pid[k]=run.id;cH[k]=hs[s]+(hs[s+1]-hs[s])*t;this.gdx[k]=dx/L;this.gdz[k]=dz/L}}}
+          if(d<this.pd[k]){if(SMOOTH&&this.pid[k]!==run.id&&this.pd[k]<1e8){pd2[k]=this.pd[k];cH2[k]=cH[k]}this.pd[k]=d;this.pid[k]=run.id;cH[k]=hs[s]+(hs[s+1]-hs[s])*t;this.gdx[k]=dx/L;this.gdz[k]=dz/L}
+          else if(SMOOTH&&this.pid[k]!==run.id&&d<pd2[k]){pd2[k]=d;cH2[k]=hs[s]+(hs[s+1]-hs[s])*t}}}
       }
       progress(.47+.23*(++ri)/RUNS.length);if(ri%4===0)await sleep();
     }
+    // where two runs meet, ease between their surfaces instead of stepping from one to the other
+    if(SMOOTH)for(let k=0;k<N;k++)if(pd2[k]<1e8){const g=pd2[k]-this.pd[k];if(g<24)cH[k]=lerp(cH[k],cH2[k],.5*Math.exp(-g/6))}
     const PR={gondola:42,chair6:40,chair4:36,chair2:28,tbar:26,carpet:9};
     const plats=LIFTS.map(L=>({x:L.T.x,z:L.T.z,r:L.both?Math.max(9,PR[L.type]-12):PR[L.type]})).concat(LIFTS.map(L=>({x:L.B.x,z:L.B.z-6,r:Math.max(9,PR[L.type]-12)})));
     plats.forEach(p=>p.h=lowAt(p.x,p.z));
@@ -73,6 +76,11 @@ class FixedWorld{
       if(RES.noTrees&&RES.noTrees(x,z))this.free[k]=1;
       this.h[k]=h;this.gr[k]=gr}
       if(j%100===0){progress(.7+.14*j/nz);await sleep()}}
+    // optional: sand down what's left (pad edges, junctions) on and around the runs
+    if(SMOOTH){const h=this.h,t=new Float32Array(N);for(let pass=0;pass<SMOOTH;pass++){t.set(h);
+      for(let j=1;j<nz-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;if(this.pd[k]>26)continue;
+        const b=(4*t[k]+2*(t[k-1]+t[k+1]+t[k-nx]+t[k+nx])+t[k-nx-1]+t[k-nx+1]+t[k+nx-1]+t[k+nx+1])/16,w=this.pd[k]<18?1:1-(this.pd[k]-18)/8;h[k]=t[k]+(b-t[k])*w}
+      await sleep()}}
     // kickers
     this.kickers=[];let gid=0;
     for(const pid in PARKS){const pk=this.paths[pid];PARKS[pid].forEach(([s,h,len,hw,size])=>{
