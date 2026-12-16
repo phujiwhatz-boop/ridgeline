@@ -45,3 +45,12 @@ and open http://localhost:8000.
 - `core.js`, `weather.js`, `models.js`, `bike.js`, `world_fixed.js`, `world.js`, `map3d.js`, `garage.js`, `races.js`, `game.js`: the game
 - `mp.js`: multiplayer lobbies
 - `lib/three.min.js`, `lib/peerjs.min.js`: libraries, included so the game doesn't depend on other websites
+
+## Bear Valley
+
+Bear Valley is built from real data:
+
+- **Runs and lifts** come from OpenStreetMap (© OpenStreetMap contributors, ODbL: https://www.openstreetmap.org/copyright), placed at true scale. Lifts are oriented uphill and runs downhill, since several OSM ways are drawn the other way round. The abandoned Cub chair is left out.
+- **Terrain** is real elevation from AWS Terrain Tiles (USGS 3DEP in the US), sampled every 10 m and baked into `resorts/bearvalley.js`, so it loads with no extra downloads. The lodge sits at about 2,360 m and Mt. Reba's summit at about 2,590 m.
+- **South Return** is the one lift that isn't in OpenStreetMap: the southern runs (Lunch Run, Patty's Way, Mayan Ruins and others) end in a valley with no mapped lift, so it carries you back to the summit. A few stranded run ends are extended along the terrain to the nearest lift.
+- `tools/bake-dem.html` is the helper page used to sample the elevation. It isn't part of the game.

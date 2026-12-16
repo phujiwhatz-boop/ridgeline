@@ -5,6 +5,7 @@ const RESORT_LIST=[
   {id:'maple',name:'Maple Knolls',blurb:'Rolling wooded knolls with long cruisers, glades and tree trails. Great for learning.'},
   {id:'mesa',name:'Sundown Mesa',blurb:'A flat-topped mesa ringed by cliffs, with chutes, open bowls and a long spur run.'},
   {id:'thunder',name:'Thunder Crest',blurb:'One huge alpine peak with a summit tram, a glacier bowl and couloirs. For experts.'},
+  {id:'bearvalley',name:'Bear Valley',blurb:'The real Bear Valley, California: OpenStreetMap runs and lifts on real elevation.'},
 ];
 const RES_ID=(()=>{let id=new URLSearchParams(location.search).get('resort');if(!id)try{id=localStorage.getItem('rl2-resort')}catch(e){}
   if(!RESORT_LIST.some(r=>r.id===id))id='ridgeline';try{localStorage.setItem('rl2-resort',id)}catch(e){}return id})();
