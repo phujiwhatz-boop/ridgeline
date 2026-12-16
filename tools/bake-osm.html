@@ -11,10 +11,13 @@ const phi=LAT0*Math.PI/180,MX=111412.84*Math.cos(phi)-93.5*Math.cos(3*phi),MZ=11
 const loc=(lon,lat)=>[Math.round((lon-LON0)*MX),Math.round(-(lat-LAT0)*MZ)];
 const st=document.getElementById('st');
 (async()=>{
-  const q=`[out:json][timeout:90];(way["piste:type"](${BB});way["aerialway"](${BB});relation["piste:type"](${BB}););out geom;`;
-  let js=null;for(const ep of['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter']){
-    try{st.textContent='asking '+ep;const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(q)});if(r.ok){js=await r.json();break}}catch(e){}}
-  if(!js){st.textContent='ERROR overpass';document.title='ERROR';return}
+  // OpenStreetMap API in small tiles (Overpass was down); keep only ski runs and lifts
+  const [S,Wl,N,E]=BB.split(',').map(Number),D=+(Q.get('tile')||.02),nodes=new Map(),wy=new Map(),rl=new Map();let k=0;const tl=[];
+  for(let a=S;a<N;a+=D)for(let b=Wl;b<E;b+=D)tl.push([b,a,Math.min(E,b+D),Math.min(N,a+D)]);
+  for(const t of tl){st.textContent='tile '+(++k)+'/'+tl.length;let r=null;for(let tr=0;tr<4&&!(r&&r.ok);tr++){try{r=await fetch('https://api.openstreetmap.org/api/0.6/map.json?bbox='+t.join(','))}catch(e){r=null}if(!(r&&r.ok))await new Promise(z=>setTimeout(z,1500))}
+    if(!r||!r.ok){document.title='ERROR tile '+t;st.textContent='ERROR tile '+t+' '+(r&&r.status);return}
+    const j=await r.json();for(const e of j.elements){if(e.type==='node')nodes.set(e.id,e);else if(e.type==='way'){const g=e.tags||{};if(g['piste:type']||g.aerialway)wy.set(e.id,e)}else if(e.type==='relation'){const g=e.tags||{};if(g['piste:type'])rl.set(e.id,e)}}}
+  const js={elements:[...[...wy.values()].map(e=>({type:'way',id:e.id,tags:e.tags,geometry:e.nodes.map(n=>nodes.get(n)).filter(Boolean).map(n=>({lon:n.lon,lat:n.lat}))})),...rl.values()]};
   const ways=[],rels=[];
   for(const e of js.elements){const t=e.tags||{};
     if(e.type==='way'&&e.geometry){const p=[];let last=null;e.geometry.forEach((g,i)=>{const c=loc(g.lon,g.lat);if(!last||i===e.geometry.length-1||Math.hypot(c[0]-last[0],c[1]-last[1])>=6){p.push(c);last=c}});
