@@ -72,3 +72,9 @@ Snowmass (Aspen Snowmass, Colorado) is built the same way as Bear Valley:
 - **Terrain** is real elevation from AWS Terrain Tiles (USGS 3DEP), sampled every 10 m over about 5.9 × 6.2 km and baked into `resorts/snowmass.js`. Base Village sits at about 2,580 m and the top of the Cirque at about 3,820 m. Trees stop at about 3,550 m.
 - **Creek Return** is the one lift that isn't in OpenStreetMap: Slot (Lower) ends down by Snowmass Creek, below every mapped lift, so it carries you back up to Sam's Knob. A few run ends are joined onto the nearest run.
 - **Snowmass Park** has three kickers, up to an XXL. Mountain restaurants (High Alpine, Elk Camp, Ullrhof and others) are placed where OSM has them.
+
+## Mammoth Mountain and Heavenly
+Both are real resorts built the same way as Bear Valley and Snowmass: runs and lifts from OpenStreetMap (© OpenStreetMap contributors, ODbL), terrain from AWS Terrain Tiles (USGS 3DEP) sampled every 10 m. Where a mapped run stops short of a lift, a short connector carries it on, so every run links back to a lift. They replace Maple Knolls and Sundown Mesa.
+
+## Lifetime stats
+Title screen (Stats) or pause menu (Lifetime stats): top speed, distance, vertical, runs, lift rides, jumps, air, tricks, crashes and time, overall, per resort and per vehicle. Stored in your browser.

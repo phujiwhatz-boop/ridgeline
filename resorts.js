@@ -2,8 +2,8 @@
 // ================= resorts: every mountain is its own map. Pick one on the title screen; the page reloads with it =================
 const RESORT_LIST=[
   {id:'ridgeline',name:'Ridgeline',blurb:'Three villages, a glacier and 23 lifts. The original.'},
-  {id:'maple',name:'Maple Knolls',blurb:'Rolling wooded knolls with long cruisers, glades and tree trails. Great for learning.'},
-  {id:'mesa',name:'Sundown Mesa',blurb:'A flat-topped mesa ringed by cliffs, with chutes, open bowls and a long spur run.'},
+  {id:'heavenly',name:'Heavenly',blurb:'The real Heavenly, Lake Tahoe: California and Nevada, 1,000 m of vertical and lake views.'},
+  {id:'mammoth',name:'Mammoth Mountain',blurb:'The real Mammoth, California: 25 lifts, 180+ runs and 900 m of vertical to the Top of the Sierra.'},
   {id:'thunder',name:'Thunder Crest',blurb:'One huge alpine peak with a summit tram, a glacier bowl and couloirs. For experts.'},
   {id:'bearvalley',name:'Bear Valley',blurb:'The real Bear Valley, California: OpenStreetMap runs and lifts on real elevation.'},
   {id:'snowmass',name:'Snowmass',blurb:'The real Snowmass, Colorado: 1,400 m of vertical, 17 lifts and the Cirque, on real elevation.'},
