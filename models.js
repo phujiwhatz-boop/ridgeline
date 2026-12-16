@@ -31,6 +31,29 @@ function pineGeo(hi,variant){
 // collision radius: the trunk for high-branched trees, the branches for low ones
 const treeR=(v,s)=>v===2?.42*s+.3:.2*s+.22;
 const TREE_HI=[pineGeo(1,0),pineGeo(1,1),pineGeo(1,2)],TREE_LO=[pineGeo(0,0),pineGeo(0,1),pineGeo(0,2)];
+// trees move in the wind: the whole tree leans and sways from the base (more toward the top), gusts roll across the forest
+// as a wave, and the branch tips flutter a little. Strength follows the weather; shadows move with the trees.
+const TREEU={t:{value:0},amp:{value:.4},dir:{value:new THREE.Vector2(.8,.6)}};
+const SWAY_GLSL=`
+#ifdef USE_INSTANCING
+{vec3 ip=vec3(instanceMatrix[3][0],instanceMatrix[3][1],instanceMatrix[3][2]);float hh=min(max(mvPosition.y-ip.y-.6,0.)/9.,1.6);float h2=hh*hh;
+float ph=dot(ip.xz,vec2(.071,.053));float gust=.55+.45*sin(dot(ip.xz,uTDir)*.025-uTT*.9)*sin(uTT*.37+ph*.3);
+float sw=(sin(uTT*1.25+ph)*.6+sin(uTT*2.3+ph*1.7)*.25)*gust;float A=uTAmp;
+vec2 d=uTDir*(A*.22+sw*A*.55)*h2*(.7+.3*hh);
+float fl=sin(uTT*5.5+dot(mvPosition.xyz,vec3(1.7,2.3,1.3)))*.035*A*hh*step(.08,hh);
+mvPosition.xz+=d+vec2(fl,-fl*.6);mvPosition.y-=dot(d,d)*.25/(hh*9.+1.);}
+#endif`;
+function swayShader(sh){Object.assign(sh.uniforms,{uTT:TREEU.t,uTAmp:TREEU.amp,uTDir:TREEU.dir});
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uTT;uniform float uTAmp;uniform vec2 uTDir;')
+    .replace('#include <project_vertex>',`vec4 mvPosition=vec4(transformed,1.0);
+#ifdef USE_INSTANCING
+mvPosition=instanceMatrix*mvPosition;
+#endif
+${SWAY_GLSL}
+mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)}
+const treeMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,flatShading:true});treeMat.onBeforeCompile=swayShader;
+const treeDepth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});treeDepth.onBeforeCompile=swayShader;
+
 // smooth, lumpy boulders with a soft snow cap on top
 const ROCK_GEO=(()=>{const g=new THREE.SphereGeometry(1,14,10),p=g.attributes.position,N=perlin(73);
   for(let i=0;i<p.count;i++){let x=p.getX(i),y=p.getY(i),z=p.getZ(i);const r=1+.22*N(x*1.3+3,z*1.3+y*1.1)+.1*N(x*3.1,y*3.1+z*2);x*=r;z*=r;y*=r*.8;if(y<-.25)y=-.25+(y+.25)*.25;p.setXYZ(i,x,y,z)}
@@ -42,7 +65,7 @@ function makeForest(trees,rocks){
   const grp=new THREE.Group(),m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),sc=V3(),p=V3();
   const hi=[],lo=[];
   for(let v=0;v<3;v++){const L=trees.filter(t=>t.v===v);if(!L.length){hi.push(null);lo.push(null);continue}
-    const H=new THREE.InstancedMesh(TREE_HI[v],vcMat,L.length),Lo=new THREE.InstancedMesh(TREE_LO[v],vcMat,L.length);
+    const H=new THREE.InstancedMesh(TREE_HI[v],treeMat,L.length),Lo=new THREE.InstancedMesh(TREE_LO[v],treeMat,L.length);H.customDepthMaterial=treeDepth;
     L.forEach((t,i)=>{e.set(t.tx||0,t.a,t.tz||0);q.setFromEuler(e);sc.set(t.s,t.s*(t.sy||1),t.s);p.set(t.x,t.y,t.z);m.compose(p,q,sc);H.setMatrixAt(i,m);Lo.setMatrixAt(i,m)});
     H.frustumCulled=Lo.frustumCulled=false;H.receiveShadow=true;grp.add(H,Lo);hi.push(H);lo.push(Lo)}
   let R=null;
