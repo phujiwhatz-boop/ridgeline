@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>OSM bake</title></head>
+<body style="font:13px monospace;margin:0;background:#000;color:#fff">
+<!-- One-off helper: pulls ski runs and lifts for a resort from OpenStreetMap (Overpass), puts them on the game's metre grid
+     and draws the result as pixels (3 bytes each) so it can be read back losslessly from a screenshot. Not part of the game. -->
+<div id="st">starting…</div>
+<script>
+const Q=new URLSearchParams(location.search);
+const LON0=+Q.get('lon0'),LAT0=+Q.get('lat0'),BB=Q.get('bbox'),W=+(Q.get('w')||1600); // bbox = s,w,n,e
+const phi=LAT0*Math.PI/180,MX=111412.84*Math.cos(phi)-93.5*Math.cos(3*phi),MZ=111132.92-559.82*Math.cos(2*phi)+1.175*Math.cos(4*phi);
+const loc=(lon,lat)=>[Math.round((lon-LON0)*MX),Math.round(-(lat-LAT0)*MZ)];
+const st=document.getElementById('st');
+(async()=>{
+  const q=`[out:json][timeout:90];(way["piste:type"](${BB});way["aerialway"](${BB});relation["piste:type"](${BB}););out geom;`;
+  let js=null;for(const ep of['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter']){
+    try{st.textContent='asking '+ep;const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(q)});if(r.ok){js=await r.json();break}}catch(e){}}
+  if(!js){st.textContent='ERROR overpass';document.title='ERROR';return}
+  const ways=[],rels=[];
+  for(const e of js.elements){const t=e.tags||{};
+    if(e.type==='way'&&e.geometry){const p=[];let last=null;e.geometry.forEach((g,i)=>{const c=loc(g.lon,g.lat);if(!last||i===e.geometry.length-1||Math.hypot(c[0]-last[0],c[1]-last[1])>=6){p.push(c);last=c}});
+      ways.push({id:e.id,n:t.name||t['piste:name']||'',pt:t['piste:type']||'',d:t['piste:difficulty']||'',g:t['piste:grooming']||'',a:t.aerialway||'',ar:t.area||'',oc:t['aerialway:occupancy']||'',rf:t.ref||'',p:p.flat()})}
+    else if(e.type==='relation')rels.push({id:e.id,n:t.name||t['piste:name']||'',pt:t['piste:type']||'',d:t['piste:difficulty']||'',g:t['piste:grooming']||'',m:(e.members||[]).filter(m=>m.type==='way').map(m=>m.ref)})}
+  const bytes=new TextEncoder().encode(JSON.stringify({lon0:LON0,lat0:LAT0,MX,MZ,ways,rels}));
+  const n=bytes.length+4,H=Math.ceil(n/3/W),cv=document.createElement('canvas');cv.width=W;cv.height=H;cv.style.cssText=`display:block;width:${W/devicePixelRatio}px;height:${H/devicePixelRatio}px;image-rendering:pixelated`;
+  const g=cv.getContext('2d'),im=g.createImageData(W,H),all=new Uint8Array(H*W*3);all[0]=bytes.length>>>24;all[1]=bytes.length>>>16&255;all[2]=bytes.length>>>8&255;all[3]=bytes.length&255;all.set(bytes,4);
+  let ck=0;for(let i=0;i<all.length;i++){ck=(ck*31+all[i])>>>0;im.data[(i/3|0)*4+i%3]=all[i]}for(let i=0;i<W*H;i++)im.data[i*4+3]=255;
+  g.putImageData(im,0,0);document.body.innerHTML='';document.body.append(cv);document.title=`ready ${bytes.length} ck ${ck} h ${H} dpr ${devicePixelRatio} ways ${ways.length}`;
+})().catch(e=>{st.textContent='ERROR '+e;document.title='ERROR '+e})
+</script></body></html>
