@@ -170,7 +170,7 @@ class FixedWorld{
   inBounds(p){p.x=clamp(p.x,FX.x0+20,FX_X1-20);p.z=clamp(p.z,FX.z0+20,FX_Z1-20)}
   attr(x,z,h,slope,col,ag,o){const k=this.cell(x,z),g=this.gr[k];
     const curv=h-(this.gridH(x+6,z)+this.gridH(x-6,z)+this.gridH(x,z+6)+this.gridH(x,z-6))*.25;
-    snowColor(g,slope,curv,col,o);if(h<-1){col[o]*=.7;col[o+1]*=.75;col[o+2]*=.8}ag[o]=g;ag[o+1]=this.gdx[k];ag[o+2]=this.gdz[k]}
+    snowColor(g,slope,curv,col,o);{let sm=0;for(let i=0;i<6;i++){const an=i*1.0472;sm+=this.gridH(x+Math.cos(an)*24,z+Math.sin(an)*24)}const cv=h-sm/6;const ao=clamp(cv*.012,-.12,.03);col[o]*=1+ao*1.3;col[o+1]*=1+ao*1.1;col[o+2]*=1+ao*.45}if(h<-1){col[o]*=.7;col[o+1]*=.75;col[o+2]*=.8}ag[o]=g;ag[o+1]=this.gdx[k];ag[o+2]=this.gdz[k]}
   scatter(tx,tz){
     const r=rng(tx*7919+tz*104729+5),trees=[],rocks=[],x0=FX.x0+tx*TILE,z0=FX.z0+tz*TILE;
     const TS=RES.treeScale||1,TT=RES.treeTall||1;const addTree=(x,z,s,v)=>{if(v<2&&r()<.14)v=2;if(v<2)s=Math.max(s,.85);s*=TS;const h=this.gridH(x,z);trees.push({x,z,y:h-.25*TS,s,a:r()*6.3,v,tx:(r()-.5)*.08,tz:(r()-.5)*.08,sy:(.9+r()*.3)*TT,r:treeR(v,s)})};
