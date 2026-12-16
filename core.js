@@ -161,8 +161,8 @@ if(uQ>.5){
   vec3 V=normalize(cameraPosition-vWP),Hh=normalize(V+uSun);
   for(int o=0;o<2;o++){float sc=o==0?7.:19.;vec2 c=floor(vWP.xz*sc);float h=hsh(c+float(o)*17.31);
     vec3 fn=normalize(vec3(hsh(c+1.7)-.5,1.4,hsh(c+3.1)-.5));float al=pow(max(dot(fn,Hh),0.),280.);
-    totalEmissiveRadiance+=vec3(1.,.97,.9)*step(.93,h)*al*(1.-smoothstep(o==0?10.:4.,o==0?45.:14.,dist))*3.5*uGlint;}
-}else{vec2 c=floor(vWP.xz*8.);float h=hsh(c+floor(cameraPosition.xz*.6)*.173);totalEmissiveRadiance+=vec3(step(.9972,h)*(1.-smoothstep(6.,30.,dist))*2.2*uGlint);}}`)
+    totalEmissiveRadiance+=vec3(1.,.97,.9)*step(.93,h)*al*smoothstep(.22,.05,length(fract(vWP.xz*sc)-.5-vec2(hsh(c+5.3),hsh(c+8.1))*.4+.2))*(1.-smoothstep(o==0?10.:4.,o==0?45.:14.,dist))*3.5*uGlint;}
+}else{vec2 c=floor(vWP.xz*8.);float h=hsh(c+floor(cameraPosition.xz*.6)*.173);totalEmissiveRadiance+=vec3(step(.9972,h)*smoothstep(.25,.08,length(fract(vWP.xz*8.)-.5))*(1.-smoothstep(6.,30.,dist))*2.2*uGlint);}}`)
     .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
 // snow in shade takes the sky's blue; a little light scatters through it (never pitch grey)
 reflectedLight.indirectDiffuse*=vec3(.92,.97,1.08);reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.02,.03,.045);`);

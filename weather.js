@@ -14,7 +14,7 @@ try{WX.pick=localStorage.getItem('rl2-wx')||'auto'}catch(e){}
 function dayRoll(seed){const r=rng(seed);const x=r()*100;return x<34?'sunny':x<50?'bluebird':x<66?'cloudy':x<90?'snowing':'storm'}
 let WX_DAY=(()=>{const d=new Date();return d.getFullYear()*400+d.getMonth()*32+d.getDate()})();
 function setWeather(kind){
-  const k=WXK[kind];WX.kind=kind;WX.depth=k.depth;WX.fall=k.fall;WX.wind=k.wind;WX.t=0;
+  const k=WXK[kind];WX.kind=kind;WX.depth=k.depth;WX.fall=k.fall;WX.wind=k.wind;WX.cov=k.cov||0;WX.t=0;
   sun.intensity=k.sun;hemi.intensity=k.hemi;hemi.color.set(k.hs);hemi.groundColor.set(k.hg);ZEN.set(k.zen);HOR.set(k.hor);scene.fog.color.copy(HOR);scene.fog.density=k.fog*FOGK;
   skyMat.uniforms.cov.value=k.cov;renderer.toneMappingExposure=k.exp;SNOWU.fresh.value=k.fresh;SNOWU.glint.value=k.cov>.5?.15:1;AIRU.col.value.set(1,.88,.7).multiplyScalar(1-k.cov);if(typeof POST!=='undefined')POST.rays=1-k.cov;
   sun.shadow.radius=k.cov>.5?6:1;if(typeof ranges!=='undefined')ranges.visible=k.fog<.002;

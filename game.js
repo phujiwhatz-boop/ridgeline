@@ -47,11 +47,29 @@ document.querySelectorAll('#touch button').forEach(b=>{const k=b.dataset.k;
 
 // ---------- fx: spray, flakes, tracks ----------
 const dotTex=canvasTex(64,64,(c,w,h)=>{const g=c.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.45,'rgba(255,255,255,.7)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(0,0,w,h)});
-const SP=1800,spPos=new Float32Array(SP*3).fill(-1e6),spVel=new Float32Array(SP*3),spLife=new Float32Array(SP);let spI=0;
-const spGeo=new THREE.BufferGeometry();spGeo.setAttribute('position',new THREE.BufferAttribute(spPos,3));
-const spray=new THREE.Points(spGeo,new THREE.PointsMaterial({map:dotTex,size:.3,transparent:true,opacity:.85,depthWrite:false,toneMapped:false,color:0xffffff}));spray.frustumCulled=false;scene.add(spray);
-function emit(x,y,z,vx,vy,vz){const i=spI++%SP;spPos[i*3]=x;spPos[i*3+1]=y;spPos[i*3+2]=z;spVel[i*3]=vx;spVel[i*3+1]=vy;spVel[i*3+2]=vz;spLife[i]=.45+Math.random()*.55}
-function updSpray(dt){const d=Math.exp(-2.2*dt);for(let i=0;i<SP;i++){if(spLife[i]<=0)continue;spLife[i]-=dt;if(spLife[i]<=0){spPos[i*3+1]=-1e6;continue}spVel[i*3+1]-=G*.5*dt;for(let a=0;a<3;a++){spVel[i*3+a]*=d;spPos[i*3+a]+=spVel[i*3+a]*dt}}spGeo.attributes.position.needsUpdate=true}
+// spray: each grain starts small and dense, grows and thins as it spreads, and fades out instead of popping. Powder
+// throws bigger, slower puffs that hang in the air. Grains are lit on the sun side, cool in shade, and a few glint.
+const SP=2400,spPos=new Float32Array(SP*3).fill(-1e6),spVel=new Float32Array(SP*3),spLife=new Float32Array(SP),spMax=new Float32Array(SP).fill(1),spF=new Float32Array(SP),spSz=new Float32Array(SP),spDrag=new Float32Array(SP);let spI=0,spPuff=0;
+const spGeo=new THREE.BufferGeometry();spGeo.setAttribute('position',new THREE.BufferAttribute(spPos,3));spGeo.setAttribute('aF',new THREE.BufferAttribute(spF,1));spGeo.setAttribute('aS',new THREE.BufferAttribute(spSz,1));
+const SPU={sc:{value:600},sun:{value:SUN},lit:{value:1}};
+const spray=new THREE.Points(spGeo,new THREE.ShaderMaterial({uniforms:SPU,transparent:true,depthWrite:false,
+  vertexShader:`attribute float aF;attribute float aS;uniform float sc;varying float vF;varying float vS;varying float vG;varying vec3 vD;
+void main(){vF=aF;vS=aS;vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;float age=1.-aF;
+float sz=abs(aS)*(.1+age*(aS<0.?.65:.4));gl_PointSize=clamp(sz*sc/-mv.z,0.,180.);vD=normalize(position-cameraPosition);
+vG=step(.97,fract(abs(aS)*91.7))*step(0.,aS)*step(.4,aF);}`,
+  fragmentShader:`uniform vec3 sun;uniform float lit;varying float vF;varying float vS;varying float vG;varying vec3 vD;
+void main(){vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);if(r>1.)discard;float a=(1.-r)*(1.-r);
+float fade=smoothstep(0.,.35,vF)*(vS<0.?.22+.1*fract(vS*13.7):.85)*(1.-vF*.25);
+// shading: the half of the grain that faces the sun is brighter
+float l=.5+.5*clamp(dot(normalize(vec3(q.x,-q.y,.6)),normalize(sun*vec3(1.,1.,-1.))),0.,1.);
+vec3 c=mix(vec3(.78,.84,.95),vec3(1.,.99,.96),mix(.55,l,lit));c+=vG*lit*1.6*smoothstep(.12,0.,r);
+gl_FragColor=vec4(c,a*fade);}`}));spray.frustumCulled=false;spray.renderOrder=3;scene.add(spray);
+function emit(x,y,z,vx,vy,vz,puff){const i=spI++%SP;spPos[i*3]=x;spPos[i*3+1]=y;spPos[i*3+2]=z;spVel[i*3]=vx;spVel[i*3+1]=vy;spVel[i*3+2]=vz;
+  const big=puff||spPuff;const L=big?1.1+Math.random()*1.1:.45+Math.random()*.55;spLife[i]=spMax[i]=L;spSz[i]=(big?-(.7+Math.random()*1.1):(.5+Math.random()*.9))+(Math.random()*.01);spDrag[i]=big?3.2:2.2}
+function updSpray(dt){for(let i=0;i<SP;i++){if(spLife[i]<=0)continue;spLife[i]-=dt;if(spLife[i]<=0){spPos[i*3+1]=-1e6;spF[i]=0;continue}
+  const d=Math.exp(-spDrag[i]*dt),big=spSz[i]<0;spVel[i*3+1]-=G*(big?.12:.5)*dt;for(let a=0;a<3;a++){spVel[i*3+a]*=d;spPos[i*3+a]+=spVel[i*3+a]*dt}spF[i]=spLife[i]/spMax[i]}
+  spGeo.attributes.position.needsUpdate=true;spGeo.attributes.aF.needsUpdate=true;spGeo.attributes.aS.needsUpdate=true;
+  SPU.sc.value=renderer.domElement.height*.5/Math.tan((camera.fov||70)*Math.PI/360);SPU.lit.value=typeof WX!=='undefined'&&WX.cov!=null?1-WX.cov:1}
 const FN=4000,fOff=new Float32Array(FN*3),fGeo=new THREE.BufferGeometry();
 for(let i=0;i<FN;i++){fOff[i*3]=Math.random()*80-40;fOff[i*3+1]=Math.random()*40-12;fOff[i*3+2]=Math.random()*80-40}
 fGeo.setAttribute('position',new THREE.BufferAttribute(fOff,3));
@@ -314,7 +332,7 @@ function groundStep(dt){
   if(md==='hockey'&&ns>1.5){rate=ns*28;kind=2}else if(md==='drift'&&Math.abs(nvl)>1){rate=Math.abs(nvl)*16;kind=1}else if(cleanCarve&&ns>8){rate=edge*ns*2.4;kind=3}
   rate+=ns*(1-groom)*3.5;const puff=PD>.08?PD*ns*(md==='carve'?6+edge*30:40):0;rate+=puff;
   if(PD>.25&&ns>7&&(edge>.55||md!=='carve')){P.face=Math.min(1,P.face+dt*PD*2.2);if(P.face>.6)challenge('face')}
-  const nEmit=rate*dt+Math.random();for(let q=0;q<(nEmit|0);q++){
+  const nEmit=rate*dt+Math.random();for(let q=0;q<(nEmit|0);q++){spPuff=PD>.12&&Math.random()<.18+PD*.3?1:0;
     const back=kind===3||PD>.08?-.6+Math.random()*.5:Math.random()<.5?-.4:1.7,ex=P.p.x+fw.x*back,ez=P.p.z+fw.z*back,ey=world.H(ex,ez)+.08;
     let vx,vy,vz;
     if(kind===2){vx=P.v.x*.9+(Math.random()-.5)*3;vz=P.v.z*.9+(Math.random()-.5)*3;vy=1.5+Math.random()*3.5}
@@ -322,7 +340,7 @@ function groundStep(dt){
     else if(kind===3){const o=-Math.sign(P.lean);vx=P.v.x*.55+rt.x*o*(1+Math.random()*2.5);vz=P.v.z*.55+rt.z*o*(1+Math.random()*2.5);vy=.8+Math.random()*1.6}
     else{vx=P.v.x*.3+(Math.random()-.5)*2;vz=P.v.z*.3+(Math.random()-.5)*2;vy=1+Math.random()*2.2}
     if(PD>.08&&Math.random()<.6){const o=-Math.sign(P.lean||1);vx=P.v.x*.25+rt.x*o*(1.5+Math.random()*3)+(Math.random()-.5)*2;vz=P.v.z*.25+rt.z*o*(1.5+Math.random()*3)+(Math.random()-.5)*2;vy=1.5+Math.random()*2.5+PD*3}
-    emit(ex,ey,ez,vx,vy,vz)}
+    emit(ex,ey,ez,vx,vy,vz)}spPuff=0;
   // tracks: thin deep groove when carving, wide smear when skidding
   trackAcc+=ns*dt;
   if(trackAcc>.3&&ns>.5){trackAcc=0;const vd=tmp.copy(P.v).setY(0).normalize();
