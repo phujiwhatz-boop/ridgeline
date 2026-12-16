@@ -78,3 +78,12 @@ Both are real resorts built the same way as Bear Valley and Snowmass: runs and l
 
 ## Lifetime stats
 Title screen (Stats) or pause menu (Lifetime stats): top speed, distance, vertical, runs, lift rides, jumps, air, tricks, crashes and time, overall, per resort and per vehicle. Stored in your browser.
+
+## Resort designer
+Open it from the title screen (✏️ Resort designer) or go to designer.html.
+- **New mountain**: pick a style (alpine peak, twin peaks, long ridge, rolling hills), map size, vertical drop and erosion. Starter lifts, a village and runs can be added for you.
+- **Shape it**: raise, lower, smooth and flatten brushes.
+- **Build**: draw lifts (bottom, then top), place villages, the tuning shop and place names. The Run tool finds a good line between two points you click.
+- **Run generator** (rungen.js): lays out runs from every lift top down to the lift bases, so the whole network links up. Choose runs per lift and the mix.
+- **Stats** show vertical, lifts, runs by colour and the longest run, plus warnings for anything that doesn't link back to a lift.
+- **Ride it** loads your resort in the game. Designs are saved in your browser (My designs) and can be exported and imported as files. Designer resorts can't be hosted in multiplayer yet.

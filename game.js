@@ -711,6 +711,7 @@ let miniOn=true;try{miniOn=localStorage.getItem('rl2-mini')!=='off'}catch(e){}
 function syncMini(){$('mini').style.display=miniOn?'':'none';$('pMiniOn').textContent='Minimap: '+(miniOn?'Shown':'Hidden')}
 {const rp=$('resPick');for(const R of RESORT_LIST){const b=document.createElement('button');b.className='chip'+(R.id===RES_ID?' on':'');b.textContent=R.name;b.title=R.blurb;
   b.onclick=()=>{if(R.id===RES_ID)return;if(window.MP&&MP.active){toast('Leave the lobby before switching resort');return}b.textContent='Loading '+R.name+'…';switchResort(R.id)};rp.append(b)}
+  {const d=document.createElement('button');d.className='chip';d.textContent='✏️ Resort designer';d.title='Shape a mountain, place lifts, generate runs, then ride it';d.onclick=()=>{location.href='designer.html'};rp.append(d)}
   $('mapName').textContent=RES.name+(RES.id==='ridgeline'?' Resort':'');const gf=document.querySelector('#goFixed b');if(gf)gf.textContent=RES.name+(RES.id==='ridgeline'?' Resort':'');const gs=document.querySelector('#goFixed small');if(gs&&RES.blurb)gs.textContent=RES.blurb}
 $('pCamReset').onclick=resetCam;
 let bindWait=null;

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ridgeline resort designer</title>
+<style>
+:root{--bg:#0f1621;--pn:#172131;--ln:#263449;--tx:#e9eef5;--mu:#8fa0b5;--ac:#ff5a1f;--bl:#2d6fd6}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden}
+header{height:52px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--pn);border-bottom:1px solid var(--ln)}
+header h1{font-size:17px;margin:0 8px 0 0;white-space:nowrap}header h1 i{color:var(--ac);font-style:normal}
+input,select{background:#0e1520;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font:inherit}
+#name{width:200px;font-weight:700}
+button{background:#22304a;color:var(--tx);border:0;border-radius:9px;padding:7px 11px;font:600 13px inherit;cursor:pointer;white-space:nowrap}button:hover{background:#2c3d5c}
+button.pri{background:var(--ac)}button.pri:hover{background:#ff7240}button.on{background:var(--bl)}
+.sp{flex:1}
+main{position:absolute;top:52px;left:0;right:0;bottom:0;display:flex}
+#tools{width:186px;padding:10px;background:var(--pn);border-right:1px solid var(--ln);overflow:auto}
+#tools h4,#side h4{margin:12px 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.tg{display:grid;grid-template-columns:1fr 1fr;gap:5px}.tg button{padding:8px 4px}
+label.row{display:flex;flex-direction:column;gap:3px;margin:6px 0;font-size:12px;color:var(--mu)}label.row input[type=range]{width:100%}
+#wrap{flex:1;position:relative;overflow:hidden;cursor:crosshair}
+canvas#cv{position:absolute;inset:0;width:100%;height:100%}
+#hint{position:absolute;left:12px;bottom:12px;background:rgba(10,16,26,.8);padding:8px 12px;border-radius:10px;font-size:13px;max-width:70%;pointer-events:none}
+#hov{position:absolute;right:12px;bottom:12px;background:rgba(10,16,26,.8);padding:6px 10px;border-radius:10px;font-size:12px;color:var(--mu);pointer-events:none}
+#side{width:290px;padding:10px 12px;background:var(--pn);border-left:1px solid var(--ln);overflow:auto}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px}.st{background:#0e1520;border-radius:10px;padding:7px 9px}.st b{display:block;font-size:18px}.st span{font-size:11px;color:var(--mu)}
+.warn{margin:6px 0;padding:7px 9px;border-radius:9px;background:#3a2414;color:#ffc9a8;font-size:12px}.ok{background:#14321f;color:#b6f0c6}
+.list{display:flex;flex-direction:column;gap:4px}.it{display:flex;gap:5px;align-items:center;background:#0e1520;border-radius:9px;padding:5px 6px}.it input{flex:1;min-width:0;padding:4px 6px}.it select{padding:4px}.it button{padding:4px 8px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+#modal{position:fixed;inset:0;background:rgba(5,10,18,.7);display:flex;align-items:center;justify-content:center;z-index:9}#modal[hidden]{display:none}
+#modal .box{background:var(--pn);border:1px solid var(--ln);border-radius:16px;padding:18px 20px;width:min(440px,94vw);max-height:90vh;overflow:auto}#modal h2{margin:0 0 6px}
+#busy{position:fixed;inset:0;background:rgba(5,10,18,.55);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;z-index:10}#busy[hidden]{display:none}
+</style></head><body>
+<header><h1>Ridge<i>line</i> designer</h1><input id="name" maxlength="28" value="My resort"><button id="bNew">New mountain</button><button id="bOpen">My designs</button><button id="bSave">Save</button><button id="bUndo" title="Ctrl+Z">Undo</button>
+  <span class="sp"></span><button id="bExport">Export file</button><button id="bImport">Import file</button><button id="bBack">Back to game</button><button class="pri" id="bRide">Ride it ▶</button></header>
+<main>
+  <div id="tools">
+    <h4>View</h4><div class="tg"><button data-t="pan">✋ Pan</button><button id="bFit">⤢ Fit</button></div>
+    <h4>Shape the mountain</h4><div class="tg"><button data-t="raise">⬆ Raise</button><button data-t="lower">⬇ Lower</button><button data-t="smooth">〰 Smooth</button><button data-t="flatten">▭ Flatten</button></div>
+    <label class="row">Brush size <input type="range" id="bSize" min="40" max="600" value="180"></label>
+    <label class="row">Strength <input type="range" id="bStr" min="1" max="20" value="6"></label>
+    <h4>Build</h4><div class="tg"><button data-t="lift">🚡 Lift</button><button data-t="run">⛷ Run</button><button data-t="village">🏠 Village</button><button data-t="shop">🔧 Shop</button><button data-t="area">🏷 Label</button><button data-t="del">✖ Delete</button></div>
+    <label class="row">Lift type <select id="lType"><option value="chair6">6-seat chair</option><option value="chair4" selected>4-seat chair</option><option value="chair2">2-seat chair</option><option value="gondola">Gondola</option><option value="tbar">T-bar</option><option value="carpet">Magic carpet</option></select></label>
+    <label class="row">New run <select id="rDiff"><option value="auto">Pick for me</option><option value="green">Green</option><option value="blue">Blue</option><option value="black">Black</option><option value="double">Double black</option></select></label>
+    <h4>Run generator</h4>
+    <label class="row">Runs per lift <input type="range" id="gPer" min="1" max="6" value="3"></label>
+    <label class="row">Mix <select id="gMix"><option value="all">Everything</option><option value="easy">Mostly easy</option><option value="hard">Mostly hard</option></select></label>
+    <button class="pri" id="bGen" style="width:100%;margin-top:4px">Generate runs</button>
+    <button id="bClearRuns" style="width:100%;margin-top:5px">Clear generated runs</button>
+  </div>
+  <div id="wrap"><canvas id="cv"></canvas><div id="hint"></div><div id="hov"></div></div>
+  <div id="side">
+    <h4>Stats</h4><div class="stats" id="stats"></div><div id="warns"></div>
+    <h4>Lifts</h4><div class="list" id="lifts"></div>
+    <h4>Runs</h4><div class="list" id="runs"></div>
+    <h4>Villages and labels</h4><div class="list" id="vills"></div>
+  </div>
+</main>
+<div id="modal" hidden><div class="box" id="mbox"></div></div><div id="busy" hidden>Working…</div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<script src="terrainlab.js?v=1"></script>
+<script src="rungen.js?v=1"></script>
+<script src="designer.js?v=1"></script>
+</body></html>

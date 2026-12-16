@@ -8,6 +8,8 @@ const RESORT_LIST=[
   {id:'bearvalley',name:'Bear Valley',blurb:'The real Bear Valley, California: OpenStreetMap runs and lifts on real elevation.'},
   {id:'snowmass',name:'Snowmass',blurb:'The real Snowmass, Colorado: 1,400 m of vertical, 17 lifts and the Cirque, on real elevation.'},
 ];
+// a resort made in the designer shows up as one more mountain
+try{const c=JSON.parse(localStorage.getItem('rl2-custom-cur')||'null');if(c&&c.lifts&&c.lifts.length&&c.runs&&c.runs.length)RESORT_LIST.push({id:'custom',name:c.name||'My resort',blurb:'Your own resort, made in the resort designer.'})}catch(e){}
 const RES_ID=(()=>{let id=new URLSearchParams(location.search).get('resort');if(!id)try{id=localStorage.getItem('rl2-resort')}catch(e){}
   if(!RESORT_LIST.some(r=>r.id===id))id='ridgeline';try{localStorage.setItem('rl2-resort',id)}catch(e){}return id})();
 function switchResort(id){if(id===RES_ID)return;try{localStorage.setItem('rl2-resort',id)}catch(e){}const q=new URLSearchParams(location.search);q.set('resort',id);q.delete('join');location.search=q.toString()}

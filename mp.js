@@ -3,7 +3,7 @@
 // Peer-to-peer over WebRTC (PeerJS). The host's browser is the hub: everyone sends their state to the host,
 // the host sends everyone's state back. No game server needed; PeerJS's free broker only introduces the browsers.
 (function(){
-const PFX='ridgeline-skibike-v1-',MP_VER='10.6';
+const PFX='ridgeline-skibike-v1-',MP_VER='10.7';
 const MAXP=8,SEND_HZ=15,INTERP=.12;
 const Q=new URLSearchParams(location.search);
 // for local testing: ?peerhost=localhost&peerport=9000 points at your own PeerJS server
@@ -336,7 +336,7 @@ function init(){
   const ws=$('mpWx');[['auto','Today\'s weather'],...Object.keys(WXK).map(k=>[k,WXK[k].name])].forEach(([v,n])=>{const o=document.createElement('option');o.value=v;o.textContent=n;ws.append(o)});
   for(const id of['mpVoice','pVoice'])$(id).onclick=()=>MP.toggleVoice();for(const id of['mpVoiceMode','pVoiceMode'])$(id).onclick=()=>MP.voiceMode();$('pVoiceProx').onclick=()=>MP.voiceProx();updVoiceUI();
   $('goMulti').onclick=()=>MP.open();$('pLobby').onclick=()=>MP.open();
-  $('mpHost').onclick=()=>hostGame();$('mpJoinBtn').onclick=()=>joinGame();
+  $('mpHost').onclick=()=>{if(RES_ID==='custom'){status('Designer resorts are only on your computer for now, so friends can\'t join them. Pick another resort to host.');return}hostGame()};$('mpJoinBtn').onclick=()=>joinGame();
   $('mpCode').addEventListener('keydown',e=>{if(e.key==='Enter')joinGame();e.stopPropagation()});
   $('mpName').addEventListener('keydown',e=>e.stopPropagation());
   $('mpMode').onchange=e=>{MP.lobby.mode=e.target.value;sendAll(lobbyMsg());renderLobby()};
