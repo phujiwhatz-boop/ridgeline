@@ -190,7 +190,7 @@ function chaletGeo(w,d,h,wall){
   P.push({g:UNIT_BOX,m:M4(0,h/2,0,0,0,0,w,h,d),c:wall});
   const pitch=.55,rl=(w/2+.6)/Math.cos(pitch);
   for(const s of[-1,1]){P.push({g:UNIT_BOX,m:M4(s*w/4.4,h+Math.tan(pitch)*w/4.4,0,0,0,-s*pitch,rl,.25,d+1.2),c:roofC});
-    P.push({g:UNIT_BOX,m:M4(s*w/4.4,h+Math.tan(pitch)*w/4.4+.22,0,0,0,-s*pitch,rl,.22,d+1.25),c:sn})}
+    P.push({g:UNIT_BOX,m:M4(s*w/4.4,h+Math.tan(pitch)*w/4.4+.3,0,0,0,-s*pitch,rl+.04,.22,d+1.3),c:sn})}
   const gable=new THREE.Shape();gable.moveTo(-w/2,0);gable.lineTo(w/2,0);gable.lineTo(0,Math.tan(pitch)*w/2);gable.lineTo(-w/2,0);
   const gg=new THREE.ExtrudeGeometry(gable,{depth:d,bevelEnabled:false});gg.translate(0,h,-d/2);P.push({g:gg,c:wall});
   for(let i=-1;i<=1;i+=2)for(const z of[-d/2-.02,d/2+.02])P.push({g:UNIT_BOX,m:M4(i*w/4,h*.55,z,0,0,0,w/6,h/3,.06),c:win});

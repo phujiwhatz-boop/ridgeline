@@ -123,22 +123,30 @@ function bakeRider(b,crouch){const old=BUILD;BUILD=Object.assign({},old,b);let B
 function npcGeos(){if(NPC_GEOS)return NPC_GEOS;const L=['ember','glacier','stealth','volt','royal','candy'],O=['navy','red','forest','sun','ice'];NPC_GEOS=[];
   [['bike',3],['ski',3],['board',3],['scoot',3],['skate',3]].forEach(([v,n],k)=>{for(let i=0;i<n;i++)NPC_GEOS.push({kind:v,geo:bakeRider({vehicle:v,livery:L[(k*2+i)%L.length],outfit:O[(k+i*2)%O.length],skis:['all','groom','pow','park'][i%4],board:['all','pow'][i%2]},v==='bike'?.35:.25)})});
   return NPC_GEOS}
+// NPCs are drawn in batches: one instanced mesh per rider model (plus a shadow-casting copy for the ones near you)
+const NPC_INST=new Map();
+function npcProxy(geo){const o=new THREE.Object3D();o.geo=geo;o.matrixAutoUpdate=false;let g=NPC_INST.get(geo);if(!g){g={list:[]};NPC_INST.set(geo,g)}g.list.push(o);return o}
+function clearNpcInst(){for(const g of NPC_INST.values()){if(g.near)scene.remove(g.near);if(g.far)scene.remove(g.far)}NPC_INST.clear()}
+function buildNpcInst(){for(const g of NPC_INST.values())for(const k of['near','far']){const im=new THREE.InstancedMesh(g.list[0].geo,vcSmooth,g.list.length);im.frustumCulled=false;im.castShadow=k==='near';im.count=0;scene.add(im);g[k]=im}}
+function flushNpcInst(){for(const g of NPC_INST.values()){if(!g.near)continue;let a=0,b=0;
+  for(const o of g.list){if(!o.visible)continue;o.updateMatrix();if(Math.abs(o.position.x-P.p.x)<160&&Math.abs(o.position.z-P.p.z)<160)g.near.setMatrixAt(a++,o.matrix);else g.far.setMatrixAt(b++,o.matrix)}
+  g.near.count=a;g.far.count=b;g.near.instanceMatrix.needsUpdate=true;g.far.instanceMatrix.needsUpdate=true}}
 function makeNPCs(){
   npcs.forEach(n=>scene.remove(n.mesh));npcs=[];if(mode!=='fixed')return;
   const r=rng(42),runs=RUNS.filter(r=>{if(r.kind==='trail')return false;const pa=world.paths[r.id];return pa&&pa.len>120&&pa.hs[0]-pa.hs[pa.n]>15});
   // weight busy runs: greens & blues near the villages get most traffic
   const wt=r=>({green:4,blue:3,black:2,double:1}[r.diff]||2)*(r.kind==='powder'?.5:1),pool=[];runs.forEach(r=>{for(let k=0;k<Math.round(wt(r)*2);k++)pool.push(r)});
-  {const geos=npcGeos();for(let i=0;i<130;i++){const gg=geos[i%geos.length],run=pool[(i*37+11)%pool.length],pa=world.paths[run.id],m=new THREE.Mesh(gg.geo,vcSmooth);m.castShadow=true;scene.add(m);
+  {const geos=npcGeos();for(let i=0;i<130;i++){const gg=geos[i%geos.length],run=pool[(i*37+11)%pool.length],pa=world.paths[run.id],m=npcProxy(gg.geo);
     const base={bike:10,ski:9,board:8,scoot:8,skate:6}[gg.kind];npcs.push({mesh:m,pa,s:r()*pa.len*.9,spd:base+r()*5+(run.diff==='black'?3:0),v:6,ph:r()*6,amp:Math.min(run.w/2-4,5+r()*8),freq:.04+r()*.03,x:0,z:0,veh:true})}}
-  for(let i=0;i<70;i++){const run=pool[(i*53+5)%pool.length],pa=world.paths[run.id],m=new THREE.Mesh(SKIER_GEOS[i%SKIER_GEOS.length],vcSmooth);m.castShadow=true;scene.add(m);
+  for(let i=0;i<70;i++){const run=pool[(i*53+5)%pool.length],pa=world.paths[run.id],m=npcProxy(SKIER_GEOS[i%SKIER_GEOS.length]);
     npcs.push({mesh:m,pa,s:r()*pa.len*.9,spd:7+r()*6+(run.diff==='black'?4:0),v:6,ph:r()*6,amp:Math.min(run.w/2-4,6+r()*8),freq:.045+r()*.03,x:0,z:0})}
 }
 let crowd=[],lines=[];
 // lift lines: people queue behind the loading spot, shuffle forward every few seconds, and the front one boards
 function makeCrowd(){crowd.forEach(m=>scene.remove(m));crowd=[];lines=[];if(mode!=='fixed'||!world.lifts)return;const r=rng(7),geos=npcGeos();
   for(const L of world.lifts){if(!L.B||L.type==='carpet')continue;const k=L.type==='gondola'||L.type==='chair6'?7:L.surf?3:5,q={L,k,adv:r()*k,period:(L.surf?3.5:2.6)+r()*1.5,m:[]};
-    for(let i=0;i<k;i++){const ski=r()<.6,m=new THREE.Mesh(ski?SKIER_GEOS[(i+L.id)%SKIER_GEOS.length]:geos[(i*3+L.id)%geos.length].geo,vcSmooth);m.castShadow=true;
-      m.userData={ph:r()*6,side:(i%2?1:-1)*(2.2+r()*2),slot:i,jit:r()*1.2};scene.add(m);crowd.push(m);q.m.push(m)}
+    for(let i=0;i<k;i++){const ski=r()<.6,m=npcProxy(ski?SKIER_GEOS[(i+L.id)%SKIER_GEOS.length]:geos[(i*3+L.id)%geos.length].geo);
+      m.userData={ph:r()*6,side:(i%2?1:-1)*(2.2+r()*2),slot:i,jit:r()*1.2};crowd.push(m);q.m.push(m)}
     lines.push(q)}}
 function updLines(dt){for(const q of lines){const L=q.L,far=Math.abs(L.B.x-P.p.x)>400||Math.abs(L.B.z-P.p.z)>400;q.adv+=dt/q.period;
     const step=Math.floor(q.adv)+ss(clamp((q.adv%1-.65)/.35,0,1));
@@ -155,9 +163,10 @@ function updNPCs(dt){
     let dx=pa.xs[i+1]-pa.xs[i],dz=pa.zs[i+1]-pa.zs[i];const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
     const wv=clamp((n.v-3)/6,0,1),ph=n.ph+n.s*n.freq,off=Math.sin(ph)*n.amp*wv,doff=Math.cos(ph)*n.amp*n.freq*wv;
     n.x=cx-dz*off;n.z=cz+dx*off;
-    const ax=Math.abs(n.x-P.p.x),az=Math.abs(n.z-P.p.z),far=ax>500||az>500;n.mesh.visible=!far;if(far)continue;n.mesh.castShadow=ax<160&&az<160;
+    const ax=Math.abs(n.x-P.p.x),az=Math.abs(n.z-P.p.z),far=ax>500||az>500;n.mesh.visible=!far;if(far)continue;
     const y=world.H(n.x,n.z),yaw=Math.atan2(dx,dz)-Math.atan(doff);
     n.mesh.position.set(n.x,y,n.z);n.mesh.rotation.set(0,yaw+Math.PI,0);n.mesh.rotateZ(Math.cos(ph)*.3);}
+  flushNpcInst();
 }
 
 // ---------- helpers ----------
@@ -721,7 +730,7 @@ $('rdRetry').onclick=()=>startRace(RACE.R);$('rdRide').onclick=()=>{endRace();st
 $('mapClose').onclick=()=>toggleMap();
 $('again').onclick=()=>startMode('endless');$('oQuit').onclick=()=>toTitle();
 $('goFixed').onclick=()=>startMode('fixed');$('goEndless').onclick=()=>startMode('endless');
-function toTitle(){endRace();state='title';show('title');if(fixedWorld&&fixedWorld.ready)useWorld(fixedWorld);npcs.forEach(n=>scene.remove(n.mesh));npcs=[];crowd.forEach(m=>scene.remove(m));crowd=[]}
+function toTitle(){endRace();state='title';show('title');if(fixedWorld&&fixedWorld.ready)useWorld(fixedWorld);npcs.forEach(n=>scene.remove(n.mesh));npcs=[];crowd.forEach(m=>scene.remove(m));crowd=[];clearNpcInst()}
 function useWorld(w){if(world&&world!==w)world.group.visible=false;world=w;w.group.visible=true;ranges.visible=true}
 function startMode(m){
   initAudio();if(ac){if(SFX_ON&&ac.state==='suspended')ac.resume();else if(!SFX_ON)ac.suspend()}
@@ -729,7 +738,7 @@ function startMode(m){
   mode=m;
   if(m==='fixed'){useWorld(fixedWorld);const s=world.spawn;placeAt(s.x,s.z,s.yaw,3);world.update(P.p.x,P.p.z,80)}
   else{if(endlessWorld)endlessWorld.dispose();endlessWorld=new EndlessWorld();useWorld(endlessWorld);placeAt(world.spawn.x,world.spawn.z,world.spawn.yaw,6);world.prime(P.p.x,P.p.z)}
-  tracks.clear();makeNPCs();makeCrowd();
+  tracks.clear();clearNpcInst();makeNPCs();makeCrowd();buildNpcInst();
   Object.assign(P,{score:0,combo:0,topSpd:0,bestAir:0,lastAir:0,dist0:P.p.z,carveChain:0});P.parkSet.clear();P.lifts.clear();
   state='ride';show(null);syncOpts();
   $('touch').classList.add('show');zoneShown='';chasePos.copy(P.p).add(V3(0,3,-6));
@@ -763,6 +772,7 @@ function frame(now){
   if(world){
     const cx=state==='title'?RES.home.x:P.p.x,cz=state==='title'?RES.home.z:P.p.z;
     world.update(cx,cz,state==='title'?1:2);
+    if(world.cullProps)world.cullProps(cx,cz);
     if(world.kind==='fixed'){world.updateLift(time,state==='lift'?P.p:null);if(state==='ride'||state==='crash'||state==='lift')updNPCs(dt)}
   }
   updateCamera(dt);if(window.MP)MP.tick(dt);if(window.NAV)NAV.tick(dt);if(window.ANIMALS&&mode==='fixed'){if(!ANIMALS.built&&fixedWorld&&fixedWorld.ready)ANIMALS.build(fixedWorld);ANIMALS.tick(dt)}

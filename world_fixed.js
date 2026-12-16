@@ -88,6 +88,7 @@ class FixedWorld{
     for(const m of this.moguls)this.group.add(makeMogulMesh(m,this));
     progress(.88);await sleep();
     this.buildProps();
+    this.collectProps();
     {const pa=this.paths[RES.spawn.run],i=RES.spawn.i;this.spawn={x:pa.xs[i],z:pa.zs[i],yaw:Math.atan2(pa.xs[i+4]-pa.xs[i],pa.zs[i+4]-pa.zs[i])}}
     progress(.97);await sleep();
     this.ready=true;
@@ -113,8 +114,14 @@ class FixedWorld{
     for(let x=-o.hx;x<=o.hx;x+=3)for(let z=-o.hz;z<=o.hz;z+=3)this.free[this.cell(o.x+x*o.ca+z*o.sa,o.z-x*o.sa+z*o.ca)]=1;return o}
   roofH(x,z){const L=this.roofIdx.get(Math.floor(x/32)*100003+Math.floor(z/32));if(!L)return -1e9;let best=-1e9;
     for(const o of L){const dx=x-o.x,dz=z-o.z,lx=o.ca*dx-o.sa*dz,lz=o.sa*dx+o.ca*dz;if(Math.abs(lx)>o.hx||Math.abs(lz)>o.hz)continue;
-      const y=o.flat?o.y0+o.h:o.y0+o.h+.25+.613*(o.w/2-Math.abs(lx));if(y>best)best=y}return best}
+      const y=o.flat?o.y0+o.h:o.y0+o.h+.43+.613*(o.w*.4545-Math.abs(lx));if(y>best)best=y}return best}
   roofAt(x,z){const L=this.roofIdx.get(Math.floor(x/32)*100003+Math.floor(z/32));if(!L)return null;for(const o of L){const dx=x-o.x,dz=z-o.z,lx=o.ca*dx-o.sa*dz,lz=o.sa*dx+o.ca*dz;if(Math.abs(lx)<=o.hx&&Math.abs(lz)<=o.hz)return o}return null}
+  // small props (signs, markers, chevrons, huts, stations) are hidden when far away: they are tiny on screen but each costs a draw
+  collectProps(){this.props=[];const b=new THREE.Box3(),s=new THREE.Sphere();
+    for(const o of this.group.children){if(o.isInstancedMesh||o.isLine||(o.isMesh&&o.frustumCulled===false))continue;b.setFromObject(o);if(b.isEmpty())continue;b.getBoundingSphere(s);if(s.radius>45)continue;
+      this.props.push({o,x:s.center.x,z:s.center.z,d:s.radius>8?1000:s.radius>2.5?650:420})}this.propAt=null}
+  cullProps(x,z){if(!this.props)return;if(this.propAt&&Math.hypot(x-this.propAt[0],z-this.propAt[1])<15)return;this.propAt=[x,z];
+    for(const p of this.props){const dx=p.x-x,dz=p.z-z;p.o.visible=dx*dx+dz*dz<p.d*p.d}}
   inMoguls(x,z){return this.moguls.some(f=>{const rx=x-f.x,rz=z-f.z;return Math.abs(rx*f.dx+rz*f.dz)<f.hl&&Math.abs(-rx*f.dz+rz*f.dx)<f.hw})}
   groom(x,z){return this.inMoguls(x,z)?.3:this.gr[this.cell(x,z)]}
   runAt(x,z){const k=this.cell(x,z);return this.pd[k]<3?RUNI[this.pid[k]]:null}
@@ -291,9 +298,15 @@ class FixedWorld{
     const ntx=Math.ceil((FX.nx-1)*FX.res/TILE),ntz=Math.ceil((FX.nz-1)*FX.res/TILE);
     if(!this.order){this.order=[];for(let tz=0;tz<ntz;tz++)for(let tx=0;tx<ntx;tx++){const T={tx,tz,meshes:{},cur:null,forest:null,lvl:0,d:0};this.tiles.set(tz*100+tx,T);this.order.push(T)}}
     for(const T of this.order){const cx=FX.x0+(T.tx+.5)*TILE,cz=FX.z0+(T.tz+.5)*TILE;T.d=Math.max(0,Math.hypot(px-cx,pz-cz)-TILE*.7)}
+    // far away, 4x4 tiles are drawn as one coarse super tile (one draw instead of sixteen)
+    if(!this.supers){this.supers=new Map();for(const T of this.order){const k=(T.tz>>2)*100+(T.tx>>2);let S=this.supers.get(k);if(!S){S={sx:T.tx>>2,sz:T.tz>>2,mesh:null,far:false,d:0};this.supers.set(k,S)}T.sup=S}}
+    let sbuilt=0;for(const S of this.supers.values()){const cx=FX.x0+(S.sx*4+2)*TILE,cz=FX.z0+(S.sz*4+2)*TILE;S.d=Math.max(0,Math.hypot(px-cx,pz-cz)-TILE*2.9);
+      const far=S.d>1050;if(far&&!S.mesh&&(sbuilt<2||budget>50)){S.mesh=buildTerrain(FX.x0+S.sx*4*TILE,FX.z0+S.sz*4*TILE,TILE*4,32,this.Hbase,this.attr.bind(this));this.group.add(S.mesh);sbuilt++}
+      S.far=far&&!!S.mesh;if(S.mesh)S.mesh.visible=S.far}
     this.order.sort((a,b)=>a.d-b.d);
     let built=0;
-    for(const T of this.order){const d=T.d,want=d>3200?0:this.tileLOD(d);
+    for(const T of this.order){const d=T.d;if(T.sup.far){if(T.cur){for(const l in T.meshes)T.meshes[l].visible=false;T.cur=null;T.lvl=0}if(T.forest)T.forest.grp.visible=false;continue}
+      if(T.forest)T.forest.grp.visible=true;const want=this.tileLOD(d);
       if(want&&T.lvl!==want){
         if(!T.meshes[want]&&(built<budget||!T.cur)){T.meshes[want]=buildTerrain(FX.x0+T.tx*TILE,FX.z0+T.tz*TILE,TILE,want,this.Hbase,this.attr.bind(this));this.group.add(T.meshes[want]);built++}
         if(T.meshes[want]){for(const l in T.meshes)T.meshes[l].visible=(+l===want);T.cur=T.meshes[want];T.lvl=want}
