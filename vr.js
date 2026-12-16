@@ -32,7 +32,7 @@ const VR=(()=>{
     const spd=P.v.length(),z=world&&world.zone?world.zone(P.p.x,P.p.z):{name:''},tr=$('trick'),pr=$('prompt'),to=$('toast'),cm=$('crashMsg');
     const trick=tr.classList.contains('on')?tr.textContent:'',msg=cm.classList.contains('on')?cm.textContent:to.classList.contains('on')?to.textContent:pr.classList.contains('on')?vrText(pr.textContent):'';
     const ch=window.MP&&MP.active&&MP.chat&&MP.chat.length?MP.chat[MP.chat.length-1]:null;if(ch!==lastChat){lastChat=ch;chatT=8}const chatTxt=ch&&chatT>0?(ch.from?ch.from+': ':'')+ch.txt:'';
-    const intro=introT>0&&handsMode?'Pinch right: go · left: brake · both: jump or ride a lift · steer with your hands · ☰ Menu: look and pinch':introT>0?'Left stick steer · Right trigger go · Left trigger brake · Right grip jump · X / A tricks (hold left grip for more) · Y menu':'';
+    const intro=introT>0&&handsMode?'Pinch right: go · left: brake · both: jump or ride a lift · steer with your hands · Menu: point at ☰ and pinch, or raise both hands above your head':introT>0?'Left stick steer · Right trigger go · Left trigger brake · Right grip jump · X / A tricks (hold left grip for more) · Y menu':'';
     const key=[uSpd(spd),uSpdL(),z.name,trick,msg,intro,state,chatTxt,talkOn].join('|');if(key===hudKey)return;hudKey=key;
     const x=HUD.x,W=1024;x.clearRect(0,0,W,360);
     x.fillStyle='rgba(12,18,28,.55)';rr(x,8,8,330,120,26);x.fill();
@@ -88,7 +88,7 @@ const VR=(()=>{
   // ---------- controllers ----------
   const prev={};const VK=['left','right','tuck','brake','drift','jump','whipL','whipR','manual','rewind'];
   let navArm=true,rumbT=0,wasGround=true,airT=0,lastState='';
-  function srcs(){const o={L:null,R:null};if(!session)return o;for(const s of session.inputSources){if(!s.gamepad)continue;if(s.handedness==='left')o.L=s;else if(s.handedness==='right')o.R=s}return o}
+  function srcs(){const o={L:null,R:null};if(!session)return o;for(const s of session.inputSources){if(!s.gamepad||s.hand)continue;if(s.handedness==='left')o.L=s;else if(s.handedness==='right')o.R=s}return o}
   const bv=(s,i)=>s&&s.gamepad.buttons[i]?s.gamepad.buttons[i].value:0;
   const av=(s,i)=>{if(!s)return 0;const a=s.gamepad.axes;return a.length>=4?a[i]:(a[i-2]||0)};
   function edge(id,on){const p=prev[id];prev[id]=on;return on&&!p}
@@ -236,8 +236,15 @@ const VR=(()=>{
   function hands(){const o={L:null,R:null};if(!session)return o;for(const s of session.inputSources){if(!s.hand)continue;if(s.handedness==='left')o.L=s;else if(s.handedness==='right')o.R=s}return o}
   function handsInput(dt,xrf,Hd){if(!handsMode){handsMode=true;introT=12;hudKey=''}
     const inMenu=!(state==='ride'||state==='lift'||state==='crash');
-    if(inMenu){for(const k of VK)keys[k]=false;AX.steer=0;if(!menuOn||menuState!==state){menuState=state;openMenu()}return}
+    if(inMenu){for(const k of VK)keys[k]=false;AX.steer=0;if(!menuOn||menuState!==state){menuState=state;openMenu()}
+      // show where your hand points and light up that item (on Quest you point; on Vision Pro you look)
+      const src=Hd.R||Hd.L;if(mapOn){pointAt(src);if(mptr){mlast=mptr;mapDirty=true}if(mapDirty)drawMap()}
+      else if(xrf&&src&&src.targetRaySpace){const pose=xrf.getPose(src.targetRaySpace,renderer.xr.getReferenceSpace());laser.visible=false;
+        if(pose){const h=rayHit(pose,MENU.m,1.02,1,1024,1000);if(h){const i=itemRects.findIndex(([a,b])=>h.py>=a&&h.py<=b);if(i>=0&&i!==sel){sel=i;drawMenu()}showLaser(pose,MENU.m)}}}
+      return}
     if(menuOn)closeMenu();
+    // aiming at the menu button on the display
+    {const src=Hd.R||Hd.L;laser.visible=false;if(xrf&&src&&src.targetRaySpace&&!pinch.left&&!pinch.right){const pose=xrf.getPose(src.targetRaySpace,renderer.xr.getReferenceSpace());if(pose){const h=rayHit(pose,HUD.m,.78,.274,1024,360);if(h&&h.px>1024-210&&h.py>280)showLaser(pose,HUD.m)}}}
     const both=pinch.left&&pinch.right;
     // hands raised above your head for a moment also opens the menu
     if(xrf){const rs=renderer.xr.getReferenceSpace(),l=handPos(Hd.L,xrf,rs),r=handPos(Hd.R,xrf,rs);base.updateMatrix();const head=cam.position.clone().applyMatrix4(base.matrix);
@@ -254,7 +261,9 @@ const VR=(()=>{
     rq2.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w).premultiply(base.quaternion);rd2.set(0,0,-1).applyQuaternion(rq2);
     mesh.updateMatrix();const q=mesh.quaternion;pn2.set(0,0,1).applyQuaternion(q);const den=rd2.dot(pn2);if(Math.abs(den)<1e-4)return null;const k=mesh.position.clone().sub(ro2).dot(pn2)/den;if(k<=0)return null;
     const loc=ro2.clone().addScaledVector(rd2,k).sub(mesh.position).applyQuaternion(tq2.copy(q).invert()),px=(loc.x/pw+.5)*cw,py=(.5-loc.y/ph)*ch;return px>=0&&py>=0&&px<=cw&&py<=ch?{px,py}:null}
-  function onSelect(e){const f=e.frame,src=e.inputSource;if(!f||!src.targetRaySpace||src.gamepad)return; // controllers use their own buttons for menusconst pose=f.getPose(src.targetRaySpace,renderer.xr.getReferenceSpace());if(!pose)return;
+  function showLaser(pose,mesh){const t=pose.transform;ro2.set(t.position.x,t.position.y,t.position.z).applyMatrix4(base.matrix);rq2.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w).premultiply(base.quaternion);rd2.set(0,0,-1).applyQuaternion(rq2);
+    pn2.set(0,0,1).applyQuaternion(mesh.quaternion);const den=rd2.dot(pn2),k=Math.abs(den)<1e-4?1:mesh.position.clone().sub(ro2).dot(pn2)/den,a=laserG.attributes.position;a.setXYZ(0,ro2.x,ro2.y,ro2.z);a.setXYZ(1,ro2.x+rd2.x*k,ro2.y+rd2.y*k,ro2.z+rd2.z*k);a.needsUpdate=true;laser.visible=true}
+  function onSelect(e){const f=e.frame,src=e.inputSource;if(!f||!src.targetRaySpace||(src.gamepad&&!src.hand))return; // controllers use their own buttons for menusconst pose=f.getPose(src.targetRaySpace,renderer.xr.getReferenceSpace());if(!pose)return;
     if(mapOn){const h=rayHit(pose,MAP.m,1.2,1.2,1024,1024);if(h){goTo(fromM(h.px,h.py))}return}
     if(menuOn){const h=rayHit(pose,MENU.m,1.02,1,1024,1000);if(h){const i=itemRects.findIndex(([a,b])=>h.py>=a&&h.py<=b);if(i>=0&&items[i]){sel=i;drawMenu();items[i].f()}}return}
     const h=rayHit(pose,HUD.m,.78,.274,1024,360);if(h&&h.px>1024-210&&h.py>280&&(state==='ride'||state==='lift'))pause(true)}
