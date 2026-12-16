@@ -63,3 +63,12 @@ Open the game in the Quest Browser and press **Play in VR** on the title screen 
 - X / A: tricks · B: manual · right stick back: rewind
 - Click the right stick at a lift to ride it (A skips to the top) · click the left stick to respawn
 - Y: VR menu (resume, respawn, handlebar steering for the ski bike and scooter, comfort vignette, exit VR)
+
+## Snowmass
+
+Snowmass (Aspen Snowmass, Colorado) is built the same way as Bear Valley:
+
+- **Runs and lifts** come from OpenStreetMap (© OpenStreetMap contributors, ODbL: https://www.openstreetmap.org/copyright), placed at true scale. Lifts point uphill and runs downhill. Pieces of the same run are joined into one, gladed areas (Frog Pond, Powerline, Sneaky's) become runs from top to bottom, and unnamed links are called Connector.
+- **Terrain** is real elevation from AWS Terrain Tiles (USGS 3DEP), sampled every 10 m over about 5.9 × 6.2 km and baked into `resorts/snowmass.js`. Base Village sits at about 2,580 m and the top of the Cirque at about 3,820 m. Trees stop at about 3,550 m.
+- **Creek Return** is the one lift that isn't in OpenStreetMap: Slot (Lower) ends down by Snowmass Creek, below every mapped lift, so it carries you back up to Sam's Knob. A few run ends are joined onto the nearest run.
+- **Snowmass Park** has three kickers, up to an XXL. Mountain restaurants (High Alpine, Elk Camp, Ullrhof and others) are placed where OSM has them.
