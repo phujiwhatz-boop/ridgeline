@@ -60,6 +60,24 @@ const ROCK_GEO=(()=>{const g=new THREE.SphereGeometry(1,14,10),p=g.attributes.po
   g.computeVertexNormals();const n=g.attributes.normal,c=[];
   for(let i=0;i<n.count;i++){const up=ss((n.getY(i)-.35)/.3)*ss((p.getY(i)+.05)/.35),k=COL.rock.clone().lerp(COL.snow,up);c.push(k.r,k.g,k.b)}
   g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g})();
+// rock surface: layered strata warped by noise, dark cracks, grey-green lichen speckle and crisp facets; snow caps stay
+const rockMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,flatShading:true});
+rockMat.onBeforeCompile=sh=>{skyHook(sh);
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vRP;')
+    .replace('#include <begin_vertex>','#include <begin_vertex>\n{vec4 q=vec4(position,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nvRP=(modelMatrix*q).xyz;}');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vRP;float rh(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+float rn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(rh(i),rh(i+vec3(1,0,0)),f.x),mix(rh(i+vec3(0,1,0)),rh(i+vec3(1,1,0)),f.x),f.y),mix(mix(rh(i+vec3(0,0,1)),rh(i+vec3(1,0,1)),f.x),mix(rh(i+vec3(0,1,1)),rh(i+1.),f.x),f.y),f.z);}
+float RS=0.;`)
+    .replace('#include <color_fragment>',`#include <color_fragment>
+{vec3 c=diffuseColor.rgb;float snowy=smoothstep(.55,.75,min(c.r,min(c.g,c.b)));float d=length(vRP-cameraPosition),fd=1.-smoothstep(40.,160.,d);
+float w=rn(vRP*.35)*2.2+rn(vRP*1.3)*.5;float band=sin(vRP.y*3.1+w*3.);float strata=.8+.22*band+.18*(rn(vRP*2.7)-.5);
+float cr=abs(rn(vRP*.8+7.+w*.25)-.5);float crack=smoothstep(.022,.0,cr)*.45;float li=smoothstep(.7,.85,rn(vRP*2.1+3.)*.6+rn(vRP*9.)*.4)*(.5+.5*rn(vRP*23.));
+vec3 rc=c*mix(1.,strata,fd)*(1.-crack*fd);rc=mix(rc,vec3(.09,.1,.07)*mix(.8,1.2,rn(vRP*20.)),li*.3*fd);
+diffuseColor.rgb=mix(rc,c*(.96+.06*rn(vRP*6.)),snowy);RS=(1.-snowy)*fd;}`)
+    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+if(RS>0.){float e=.08;vec3 p=vRP*1.6;float h0=rn(p);vec3 g=vec3(rn(p+vec3(e,0,0))-h0,rn(p+vec3(0,e,0))-h0,rn(p+vec3(0,0,e))-h0)/e;g.y+=cos(vRP.y*3.1)*.6;normal=normalize(normal-(viewMatrix*vec4(g*.18*RS,0.)).xyz);}`);
+};
 // list: [{x,y,z,s,a,v}] -> group with hi/lo instanced meshes
 function makeForest(trees,rocks){
   const grp=new THREE.Group(),m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),sc=V3(),p=V3();
@@ -69,7 +87,7 @@ function makeForest(trees,rocks){
     L.forEach((t,i)=>{e.set(t.tx||0,t.a,t.tz||0);q.setFromEuler(e);sc.set(t.s,t.s*(t.sy||1),t.s);p.set(t.x,t.y,t.z);m.compose(p,q,sc);H.setMatrixAt(i,m);Lo.setMatrixAt(i,m)});
     H.frustumCulled=Lo.frustumCulled=false;H.receiveShadow=true;grp.add(H,Lo);hi.push(H);lo.push(Lo)}
   let R=null;
-  if(rocks.length){R=new THREE.InstancedMesh(ROCK_GEO,vcMat,rocks.length);
+  if(rocks.length){R=new THREE.InstancedMesh(ROCK_GEO,rockMat,rocks.length);
     rocks.forEach((t,i)=>{e.set(t.rx*.2,t.a,t.rz*.2);q.setFromEuler(e);sc.set(t.s*t.sx,t.s*t.sy,t.s*t.sz);p.set(t.x,t.y,t.z);m.compose(p,q,sc);R.setMatrixAt(i,m)});
     R.frustumCulled=false;R.receiveShadow=true;grp.add(R)}
   return{grp,hi:hi.filter(Boolean),lo:lo.filter(Boolean),rocks:R};
